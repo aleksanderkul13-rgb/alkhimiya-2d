@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тигель глубин</title>
+  <meta name="description" content="Подземная лаборатория. Собирай реагенты, открывай реакции и испытывай свои зелья в пещере.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="alchemy.js"></script>
+  <script defer src="scenery.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="game" aria-label="Тигель глубин">
+    <canvas id="world" width="640" height="360" tabindex="-1" aria-label="Игровая пещера"></canvas>
+    <header class="hud">
+      <div><h1>Тигель глубин</h1><p id="expedition"></p></div>
+      <div class="status"><div id="health" aria-label="Здоровье"></div><button id="journal" type="button">Журнал <kbd>J</kbd></button></div>
+    </header>
+    <div class="objective"><span></span><p id="objective"></p></div>
+    <p id="notice" class="notice" role="status"></p>
+    <div id="context" class="context" hidden></div>
+    <footer class="dock">
+      <div class="equipment">
+        <button id="potion" type="button" title="Выбрать зелье"><span class="icon flask"></span><span><small>Зелье · 1</small><strong id="potion-name">Пусто</strong></span></button>
+        <button id="sword" type="button" title="Бросить меч"><span class="icon blade"></span><span><small>Меч · F</small><strong id="sword-name">Пусто</strong></span></button>
+      </div>
+      <div class="desktop-controls"><span><kbd>A</kbd> <kbd>D</kbd> ходьба</span><span><kbd>Пробел</kbd> прыжок</span><span><kbd>E</kbd> действие</span><span><kbd>Q</kbd> применить зелье</span></div>
+      <div class="touch-controls" aria-label="Сенсорное управление"><button type="button" data-key="KeyA" aria-label="Влево">◀</button><button type="button" data-key="KeyD" aria-label="Вправо">▶</button><button type="button" data-key="Space">Прыжок</button><button type="button" data-key="KeyE">Действие</button><button type="button" data-key="KeyQ">Зелье</button></div>
+    </footer>
+    <dialog id="panel" aria-labelledby="panel-title"><div class="panel-header"><div><p id="panel-subtitle"></p><h2 id="panel-title"></h2></div><button id="close" type="button" aria-label="Закрыть">×</button></div><div id="panel-content"></div></dialog>
+  </main>
+</body>
+</html>
