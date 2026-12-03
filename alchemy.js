@@ -17,9 +17,27 @@
   };
   const heatLabels = ['Без огня', 'Умеренный', 'Сильный', 'Предельный'];
   const timeLabels = ['Короткая', 'Долгая'];
+  const effects = {
+    guard: { name: 'Камень', potion: 'Настой каменной кожи', color: '#ded3c6', pair: ['water', 'iron'], heat: 1, blade: 'отбрасывает врага', armor: 'смягчает первый удар, затем восстанавливается' },
+    leap: { name: 'Прыжок', potion: 'Зелье лёгкого шага', color: '#e5afe7', pair: ['water', 'fungus'], heat: 0, blade: 'подбрасывает врага дугой клинка', armor: 'чуть усиливает прыжок' },
+    shock: { name: 'Разряд', potion: 'Штормовой настой', color: '#ffe394', pair: ['water', 'salt'], heat: 2, blade: 'оглушает и раскалывает панцирь', armor: 'оглушает нападающего вблизи' },
+    light: { name: 'Свет', potion: 'Настой откровения', color: '#daa6ff', pair: ['water', 'crystal'], heat: 0, blade: 'раскрывает теневых врагов', armor: 'подсвечивает теневых врагов вблизи' },
+    frost: { name: 'Холод', potion: 'Морозное зелье', color: '#9aeaff', pair: ['water', 'quartz'], heat: 0, blade: 'замедляет противника', armor: 'защищает от замедления' },
+    haste: { name: 'Скорость', potion: 'Настой стремительности', color: '#f6c887', pair: ['water', 'quartz'], heat: 1, blade: 'слегка ускоряет удары', armor: 'немного ускоряет бег' },
+    beam: { name: 'Луч', potion: 'Призматическое зелье', color: '#c4f9ff', pair: ['water', 'crystal'], heat: 2, blade: 'выпускает световой луч', armor: 'помогает против дальних атак' },
+    venom: { name: 'Яд', potion: 'Ядовитая вытяжка', color: '#b8ee7f', pair: ['water', 'resin'], heat: 1, blade: 'наносит урон с задержкой', armor: 'ослабляет ядовитые атаки' },
+    split: { name: 'Двойник', potion: 'Зелье двойника', color: '#e8a7ff', pair: ['water', 'spores'], heat: 1, blade: 'раздваивает летящий клинок', armor: 'помогает восстановиться после попадания' },
+    heal: { name: 'Жизнь', potion: 'Живой настой', color: '#85f0b5', pair: ['water', 'fungus'], heat: 1, blade: 'восстанавливает сердце после серии попаданий', armor: 'восстанавливает сердце у котла' },
+    fire: { name: 'Огонь', potion: 'Кузнечное пламя', color: '#ff9c65', pair: ['fire', 'coal'], heat: 2, blade: 'поджигает врагов и плавит ледяную броню', armor: 'защищает от огненных луж' },
+    fury: { name: 'Натиск', potion: 'Настой натиска', color: '#ffadac', pair: ['fire', 'quartz'], heat: 2, blade: 'немного усиливает и ускоряет удар', armor: 'немного ускоряет атаки' },
+    ricochet: { name: 'Рикошет', potion: 'Пружинный настой', color: '#da9bff', pair: ['water', 'resin'], heat: 2, blade: 'отскакивает от поверхностей', armor: 'удлиняет рывок' },
+  };
+  for (const [effect, recipe] of Object.entries(effects)) {
+    base[`charm-${effect}`] = { name: recipe.potion, color: recipe.color, liquid: true, effect, traits: [1, 2, 2, 1] };
+  }
   const aspects = [
     { adjective: 'Огненный', color: '#ff8c4e', effect: 'fire' },
-    { adjective: 'Ледяной', color: '#7de2ff', effect: 'heal' },
+    { adjective: 'Ледяной', color: '#7de2ff', effect: 'frost' },
     { adjective: 'Сияющий', color: '#d39bff', effect: 'light' },
     { adjective: 'Каменный', color: '#ccd2e5', effect: 'guard' },
   ];
@@ -35,7 +53,7 @@
     return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36).padStart(7, '0')}`;
   }
 
-  function react(sequence, catalog, { heat, time, damp }) {
+  function react(sequence, catalog, { heat, time, damp, known = [] }) {
     if (sequence.length < 2) return null;
     const key = `${sequence.join(',')}|${heat}|${time}|${Number(damp)}`;
     const id = `mix-${fingerprint(key)}`;
@@ -47,6 +65,13 @@
     }
     if ((pair('iron', 'crystal') || pair('crystal', 'iron')) && heat === 2 && time === 0) {
       return { id: 'alloy', material: base.alloy, danger: false };
+    }
+    if (time === 1) {
+      const effect = known.find(item => effects[item]?.heat === heat && pair(...effects[item].pair));
+      if (effect) {
+        const special = `charm-${effect}`;
+        return { id: special, material: base[special], danger: false };
+      }
     }
 
     const traits = [heat, time + Number(damp), Number(time && damp), 0];
@@ -76,5 +101,5 @@
     };
   }
 
-  globalThis.Alchemy = { base, heatLabels, timeLabels, react };
+  globalThis.Alchemy = { base, heatLabels, timeLabels, effects, react };
 })();
