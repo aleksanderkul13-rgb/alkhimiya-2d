@@ -7,10 +7,14 @@
   <meta name="description" content="Подземная лаборатория. Собирай реагенты, открывай реакции и испытывай свои зелья в пещере.">
   <link rel="stylesheet" href="style.css">
   <script defer src="alchemy.js"></script>
+  <script defer src="deep-alchemy.js"></script>
+  <script defer src="material-world.js"></script>
+  <script defer src="alchemy-fx.js"></script>
   <script defer src="adventure.js"></script>
   <script defer src="campaign.js"></script>
   <script defer src="music.js"></script>
   <script defer src="scenery.js"></script>
+  <script defer src="reagent-icons.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
@@ -29,8 +33,8 @@
         <button id="potion" type="button" title="Выбрать зелье"><span class="icon flask"></span><span><small>Зелье · 1</small><strong id="potion-name">Пусто</strong></span></button>
         <button id="sword" type="button" title="Бросить меч"><span class="icon blade"></span><span><small>Меч · F</small><strong id="sword-name">Кулаки · X</strong></span></button>
       </div>
-      <div class="desktop-controls"><span><kbd>A</kbd> <kbd>D</kbd> ходьба</span><span><kbd>Пробел</kbd> прыжок</span><span><kbd>S</kbd> спуск</span><span><kbd>Shift</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>Q</kbd> зелье</span><span><kbd>X</kbd> удар</span></div>
-      <div class="touch-controls" aria-label="Сенсорное управление"><button type="button" data-key="KeyA" aria-label="Влево">◀</button><button type="button" data-key="KeyD" aria-label="Вправо">▶</button><button type="button" data-key="Space">Прыжок</button><button type="button" data-key="KeyS" aria-label="Спуститься с платформы">▼</button><button type="button" data-key="ShiftLeft">Рывок</button><button type="button" data-key="KeyE">Действие</button><button type="button" data-key="KeyQ">Зелье</button><button type="button" data-key="KeyX">Удар</button></div>
+      <div class="desktop-controls"><span><kbd>A</kbd> <kbd>D</kbd> ходьба</span><span><kbd>Пробел</kbd> прыжок</span><span><kbd>S</kbd> спуск</span><span><kbd>Shift</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>Q</kbd> зелье</span><span><kbd>X</kbd> удар</span><span><kbd>R</kbd> образец</span></div>
+      <div class="touch-controls" aria-label="Сенсорное управление"><button type="button" data-key="KeyA" aria-label="Влево">◀</button><button type="button" data-key="KeyD" aria-label="Вправо">▶</button><button type="button" data-key="Space">Прыжок</button><button type="button" data-key="KeyS" aria-label="Спуститься с платформы">▼</button><button type="button" data-key="ShiftLeft">Рывок</button><button type="button" data-key="KeyE">Действие</button><button type="button" data-key="KeyQ">Зелье</button><button type="button" data-key="KeyX">Удар</button><button type="button" data-key="KeyR">Образец</button></div>
     </footer>
     <dialog id="panel" aria-labelledby="panel-title"><div class="panel-header"><div><p id="panel-subtitle"></p><h2 id="panel-title"></h2></div><button id="close" type="button" aria-label="Закрыть">×</button></div><div id="panel-content"></div></dialog>
   </main>

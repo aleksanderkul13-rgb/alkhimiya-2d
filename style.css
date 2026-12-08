@@ -10,3 +10,108 @@ dialog{width:min(690px,94vw);max-height:86dvh;color:inherit;border:1px solid #98
 .boss{position:absolute;top:17%;right:clamp(14px,4vw,50px);width:min(235px,44vw);display:grid;gap:4px;padding:7px 10px;background:#1a1424ed;border:1px solid #9a6676;border-radius:6px;color:#ffd9c8;font-size:13px;text-align:right}.boss progress{width:100%;height:7px;accent-color:#e98a85}.charm{display:grid;gap:7px;padding:12px;border:1px solid #56405d;border-radius:6px;background:#231832}.touch-controls{max-width:380px}
 @media(max-width:600px){.boss{top:29%;font-size:12px}.touch-controls{max-width:100%}.notice{top:38%}}
 .music{min-width:36px;padding:8px;color:#ffdca8}.music[aria-pressed=false]{color:#b09caf}.level-list button{min-width:36px;padding:5px 8px}.level-list button:disabled{opacity:.30}.level-list button.selected{opacity:1}.objective{max-width:min(620px,90%)}
+
+.physical-card{border:1px solid #574365;padding:10px;border-radius:6px;color:#dacbe3;font-size:13px}.physical-card summary{cursor:pointer;color:#f4d0a4}.property-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding-top:12px}.log button{margin:8px 0}.log details{margin-top:7px}
+
+.reagent-icon{position:static;inset:auto;z-index:auto;width:23px;height:23px;vertical-align:middle;margin-right:6px;image-rendering:pixelated}
+
+
+
+.game:has(#panel.brew-in-world[open]) :is(.hud,.objective,.notice,.context,.dock,.boss) { visibility:hidden; }
+#panel.brew-in-world {
+  position:fixed; inset:auto 0 0; margin:0 auto; padding:0;
+  width:100%; max-width:none; height:min(44dvh,390px); max-height:none;
+  display:none; overflow:hidden; border:0; border-top:3px solid #c89150;
+  border-radius:0; color:#f8e6cb;
+  background:linear-gradient(180deg,#302522 0%,#1a151a 34%,#18131a 100%);
+  box-shadow:0 -16px 45px #110c14a6,inset 0 3px #50372b;
+}
+#panel.brew-in-world[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
+#panel.brew-in-world::backdrop { background:transparent; }
+.brew-in-world .panel-header {
+  padding:6px clamp(14px,4vw,56px); align-items:center;
+  border-bottom:1px solid #765236;
+}
+.brew-in-world .panel-header > div { display:flex; flex-direction:row-reverse; align-items:baseline; gap:14px; }
+.brew-in-world .panel-header h2 { font:600 clamp(17px,2.1vw,25px)/1.2 Georgia,serif; color:#ffe3b5; }
+.brew-in-world .panel-header p { margin:0; color:#d5b797; }
+.brew-in-world #close {
+  height:36px; width:42px; padding:0; border:1px solid #9a6d44;
+  border-radius:2px; color:#ffdfb4; background:#392622;
+}
+.brew-in-world #panel-content { min-height:0; height:100%; }
+.brew-workbench {
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto;
+  gap:6px; height:100%; min-height:0;
+  padding:6px clamp(14px,4vw,56px) max(9px,env(safe-area-inset-bottom));
+}
+.brew-tabs { display:flex; gap:6px; }
+.brew-tabs button,.brew-service button,.brew-setting button {
+  min-height:39px; padding:5px 12px; border:1px solid #865f3e;
+  border-radius:2px; background:#362624; color:#f4d8b8;
+}
+.brew-tabs button.selected,.brew-setting button.selected {
+  color:#251819; background:#edbd79; border-color:#ffe0a6;
+  box-shadow:inset 0 -3px #ae7942; font-weight:700;
+}
+.brew-scene-note { font-size:14px; color:#ecd0a8; min-height:1.2em; }
+.brew-workspace { min-height:0; overflow:auto; scrollbar-color:#a6764c #20171a; }
+.brew-stock { display:flex; gap:10px; align-items:stretch; overflow-x:auto; padding:3px 4px 8px; }
+.brew-card {
+  position:relative; flex:0 0 132px; display:grid;
+  grid-template-rows:44px minmax(28px,auto); justify-items:center; align-items:center;
+  padding:6px 6px 4px; background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--reagent) 28%,#302128),#291d24 72%);
+  border:1px solid #9c754e; border-bottom:3px solid #65462d; border-radius:3px; color:#f7e4c9;
+}
+.brew-card:hover { border-color:var(--reagent); }
+.brew-card .reagent-icon { width:42px; height:42px; margin:0; }
+.brew-card-name { font-size:13px; line-height:1.12; align-self:center; }
+.brew-card-count { position:absolute; top:5px; right:6px; color:#fff0d4; font-weight:700; font-size:13px; text-shadow:0 1px 3px #180f1a; }
+.brew-recipe {
+  display:grid; grid-template-columns:minmax(90px,133px) minmax(0,1fr) minmax(96px,168px);
+  gap:12px; align-items:stretch; padding-top:5px; border-top:1px solid #66462e;
+}
+.brew-heat-control { display:grid; justify-items:start; gap:2px; padding:4px 8px; border:1px solid #865f3e; border-radius:2px; background:#312322; color:#ffdfaf; }
+.brew-heat-control small { font-size:10px; color:#d4a671; }
+.brew-heat-value { font-size:14px; }
+.brew-slots { display:grid; grid-template-columns:repeat(6,minmax(0,50px)); align-content:center; gap:5px; }
+.brew-slot {
+  position:relative; display:grid; place-items:center; width:100%; aspect-ratio:1; padding:0;
+  border:1px solid #9d774c; border-radius:2px; background:#45302a; color:#edd1a5;
+}
+.brew-slot .reagent-icon { width:70%; height:auto; aspect-ratio:1; margin:0; }
+.brew-slot small { position:absolute; bottom:1px; right:3px; font-size:10px; }
+.brew-slot.empty-slot { border-color:#614531; background:#261d21; color:#b39275; font-size:13px; }
+.brew-confirm {
+  min-height:49px; padding:5px 10px; border:1px solid #ffdc99; border-radius:3px;
+  background:linear-gradient(#f7c77f,#d29b59); color:#25171b; font-size:19px; font-weight:750;
+  box-shadow:inset 0 -4px #a46e42;
+}
+.brew-confirm:hover:enabled { background:#ffdf9f; border-color:#fff1c6; }
+.brew-settings { display:flex; gap:8px 18px; flex-wrap:wrap; padding:4px 3px; }
+.brew-setting { display:flex; gap:5px; flex-wrap:wrap; border:0; margin:0; padding:0; min-width:0; }
+.brew-setting legend { margin-bottom:5px; color:#e4ba89; font-size:13px; }
+.brew-service { display:flex; flex-wrap:wrap; gap:6px; padding:2px; }
+.brew-workspace > :is(h3,p,.physical-card) { margin:5px 0; }
+.brew-result { color:#ffe0aa; font-size:13px; line-height:1.2; max-height:2.5em; overflow:auto; }
+@media (max-width:760px) {
+  #panel.brew-in-world { height:49dvh; }
+  .brew-in-world .panel-header > div { display:block; }
+  .brew-in-world .panel-header p { font-size:11px; }
+  .brew-workbench { gap:4px; padding-inline:9px; }
+  .brew-tabs button { flex:1; min-height:36px; padding:4px; font-size:14px; }
+  .brew-scene-note { font-size:12px; min-height:2.3em; }
+  .brew-card { flex-basis:104px; grid-template-rows:35px minmax(28px,auto); }
+  .brew-card .reagent-icon { width:34px; height:34px; }
+  .brew-recipe { grid-template-columns:minmax(0,1fr) minmax(84px,27%); gap:5px 8px; }
+  .brew-heat-control { grid-column:1 / -1; display:flex; gap:8px; align-items:center; min-height:27px; padding:2px 6px; }
+  .brew-heat-value { font-size:12px; }
+  .brew-slots { gap:3px; grid-template-columns:repeat(6,minmax(0,42px)); }
+  .brew-confirm { min-height:38px; font-size:16px; }
+}
+@media (max-height:510px) and (orientation:landscape) {
+  #panel.brew-in-world { height:55dvh; }
+  .brew-in-world .panel-header { padding-block:2px; }
+  .brew-tabs button { min-height:31px; }
+  .brew-scene-note { font-size:12px; }
+}

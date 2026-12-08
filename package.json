@@ -1,0 +1,8 @@
+{
+  "name": "tigel-glubin",
+  "private": true,
+  "scripts": {
+    "check": "node --check alchemy.js && node --check deep-alchemy.js && node --check material-world.js && node --check alchemy-fx.js && node --check game.js && node --check adventure.js && node --check campaign.js && node --check reagent-icons.js && node --check scenery.js && node --check music.js",
+    "test": "node test-alchemy.cjs && node test-game.cjs"
+  }
+}

@@ -115,6 +115,10 @@
         if (effect === 'frost') actor.cold = 3.2;
         if (effect === 'light' || effect === 'beam') actor.reveal = 5;
         if (effect === 'shock') actor.stun = .75;
+        if (effect === 'heal') actor.hp = Math.min(actor.maxHp,actor.hp+1);
+        if (effect === 'acid') { actor.plate = ''; actor.toxin = 2; actor.toxinTick = .6; }
+        if (effect === 'sticky') { actor.cold = 4; actor.stun = .35; }
+        if (effect === 'gravity') { actor.vy = -145; actor.grounded = false; actor.stun = .3; }
         if (effect === 'venom') {
           if (!actor.toxin) actor.toxinTick = .75;
           actor.toxin = 4;
@@ -151,7 +155,9 @@
       if (actor.y <= terrain + 24) actor.x = x;
       actor.vy += 460 * dt;
       const next = actor.y + actor.vy * dt;
-      const surface = area.platforms.find(part => actor.x >= part.x && actor.x < part.x + part.w && next >= part.y && actor.y <= part.y);
+      let surface = area.platforms.find(part => actor.x >= part.x && actor.x < part.x + part.w && next >= part.y && actor.y <= part.y);
+      const materialFloor = callbacks.surface?.(actor.x, actor.y, next);
+      if(materialFloor != null && (!surface || materialFloor<surface.y))surface={y:materialFloor};
       const step = groundAt(area, actor.x);
       actor.grounded = Boolean(surface || actor.y > step && actor.vy >= 0);
       actor.y = surface?.y ?? (actor.grounded ? step : next);

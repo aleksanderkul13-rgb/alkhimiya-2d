@@ -37,12 +37,37 @@
     bed.height = 360;
     const stone = bed.getContext('2d');
 
-    for (const { x, y, w, h } of platforms) {
+    const grades=platforms.filter(block=>block.grade);
+    if(grades.length){
+      stone.beginPath();
+      grades.forEach(({x,y},i)=>i?stone.lineTo(x,y):stone.moveTo(x,y));
+      stone.lineTo(width,grades.at(-1).y);stone.lineTo(width,390);stone.lineTo(grades[0].x,390);stone.closePath();
+      stone.save();stone.clip();
+      stone.fillStyle=area.tint[3];stone.fillRect(0,0,width,390);
+      for(const {x,y} of grades){
+        for(let band=0;band<7;band++){
+          const depth=band*17+noise(x,band)*9;
+          stone.fillStyle=band===0?area.highlight:area.tint[1+Math.floor(noise(x,band+9)*5)];
+          stone.fillRect(x,y+depth,8,band===0?2:4+noise(x,band+1)*11);
+        }
+      }
+      stone.restore();
+    }
+    for (const { x, y, w, h, grade } of platforms) {
+      if(grade)continue;
       stone.fillStyle = area.tint[3];
-      stone.fillRect(x, y, w, h);
+      if(h>=65)stone.fillRect(x,y,w,h);
+      else {
+        stone.beginPath();stone.moveTo(x,y);stone.lineTo(x+w,y);stone.lineTo(x+w-9,y+h*.7);
+        stone.lineTo(x+w*.67,y+h+8);stone.lineTo(x+w*.29,y+h);stone.lineTo(x+6,y+h*.55);stone.closePath();stone.fill();
+      }
       stone.save();
       stone.beginPath();
-      stone.rect(x, y, w, h);
+      if(h>=65)stone.rect(x,y,w,h);
+      else {
+        stone.moveTo(x,y);stone.lineTo(x+w,y);stone.lineTo(x+w-9,y+h*.7);
+        stone.lineTo(x+w*.67,y+h+8);stone.lineTo(x+w*.29,y+h);stone.lineTo(x+6,y+h*.55);stone.closePath();
+      }
       stone.clip();
       for (let row = 0; row * 9 < h; row++) {
         let offset = row % 2 ? -8 : 0;
@@ -65,17 +90,6 @@
       }
       stone.restore();
     }
-    for (const { x, w, y } of pools) {
-      const fill = stone.createLinearGradient(0, y, 0, y + 26);
-      fill.addColorStop(0, area.water);
-      fill.addColorStop(1, area.tint[3]);
-      stone.fillStyle = fill;
-      const surface = y - (area.id === 'cave' ? 4 : 12);
-      stone.fillRect(x, surface, w, 28);
-      stone.fillStyle = `${area.highlight}64`;
-      stone.fillRect(x + 5, surface + 1, w - 10, 1);
-    }
-
     function rect(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -141,6 +155,44 @@
       for (let i = 0; i < 4; i++) {
         const lift = (t * (8 + i * 2) + i * 7) % 24;
         rect(x + Math.sin(lift * .27 + i) * 7, y - 29 - lift, 1 + i % 2, 2, wet ? '#b59aec96' : '#d8b0d580');
+      }
+    }
+
+    function activeKettle({x,y}, t, brew) {
+      const color = brew.danger ? '#ff9067' : brew.material?.color || '#8acfdc';
+      const agitation = 1 + brew.stir + brew.heat + brew.reaction;
+      glow(x,y-38,83,color,.38);
+      rect(x-32,y-4,64,5,'#302335');
+      if (brew.heat) fire(x,y-3,t,1.3+brew.heat*.23);
+      shape([[x-36,y-52],[x+36,y-52],[x+31,y-27],[x+21,y-15],[x+13,y-12],[x-13,y-12],[x-23,y-17],[x-31,y-29]],'#30273c');
+      shape([[x-34,y-46],[x-24,y-47],[x-21,y-27],[x-12,y-17],[x+16,y-16],[x+12,y-13],[x-21,y-18],[x-29,y-29]],'#69526a');
+      rect(x-39,y-50,7,10,'#94788c');
+      rect(x+32,y-50,7,10,'#94788c');
+      rect(x-34,y-53,68,6,'#a4879d');
+      shape([[x-30,y-50],[x-22,y-56],[x+21,y-56],[x+30,y-50],[x+20,y-46],[x-21,y-46]],color);
+      for(let i=0;i<8;i++){
+        const phase=(t*(.55+agitation*.10)+i*.163)%1;
+        const dx=(i-3.5)*7 + Math.sin(t*5+i)*2;
+        rect(x+dx,y-51+Math.sin(i+t*agitation)*2,3+phase*4,1,'#f8e9da');
+        const rise=phase*(14+agitation*2.7);
+        ctx.globalAlpha=(1-phase)*.65;
+        rect(x+dx*.7+Math.sin(phase*5+i)*4,y-56-rise,2+Math.floor(phase*3),2,color);
+      }
+      ctx.globalAlpha=1;
+      const age = brew.pour ? t-brew.pour.at : 2;
+      if(age >= 0 && age < .55){
+        const dropY=y-82+Math.min(age/.37,1)*32;
+        for(let i=0;i<5;i++) rect(x-6+i*2,dropY-i*2,3,4,brew.pour.color);
+        if(age>.28) {
+          const splash=Math.min(1,(age-.28)/.27);
+          rect(x-13*splash,y-54,5,2,'#fff6dd');
+          rect(x+12*splash,y-55,5,2,'#fff6dd');
+        }
+      }
+      for(let i=0;i<4;i++) rect(x-14+i*8,y-24,5,3,i<=brew.heat?color:'#665268');
+      if(brew.danger) {
+        rect(x-1,y-92,3,7,'#ffb88c');
+        rect(x-1,y-82,3,2,'#ffb88c');
       }
     }
 
@@ -256,7 +308,8 @@
       ctx.restore();
     }
 
-    function portal(x, t, opened) {
+    function portal(x, t, opened, y = Adventure.groundAt(area,x)) {
+      ctx.save();ctx.translate(0,y-272);
       const color = opened ? area.glow : area.tint[6];
       rect(x - 11, 244, 22, 28, area.tint[3]);
       rect(x - 13, 244, 3, 28, color);
@@ -266,6 +319,7 @@
         glow(x, 255, 31, color, .30);
         rect(x - 7, 259 - Math.sin(t * 5) * 8, 14, 1, color);
       }
+      ctx.restore();
     }
 
     function landmark({ x, y, variant }, t) {
@@ -306,13 +360,13 @@
       }
     }
 
-    return ({ player, camera, elapsed: t, particles, field, projectiles, barrier, actors, missiles, exitOpen, switchOpen, progress }) => {
+    return ({ player, camera, elapsed: t, particles, field, projectiles, barrier, actors, missiles, exitOpen, switchOpen, progress, trapClock, trapsOff, brewing }) => {
       const w = canvas.width;
       ctx.imageSmoothingEnabled = false;
       rect(0, 0, w, 360, area.tint[3]);
       if (background.complete && background.naturalWidth) {
         const backdropWidth = Math.max(w + 340, 880);
-        const x = -camera * (backdropWidth - w) / Math.max(1, width - w);
+        const x = -Math.max(0,camera) * (backdropWidth - w) / Math.max(1, width - w);
         if (area.panel === undefined) ctx.drawImage(background, x, 0, backdropWidth, 360);
         else {
           const sw = background.naturalWidth / 2;
@@ -330,13 +384,6 @@
       }
       ctx.drawImage(bed, 0, 0);
       for (const prop of area.props) if (inFrame(prop.x)) landmark(prop, t);
-      for (const { x, w: poolWidth, y } of pools) {
-        if (!inFrame(x)) continue;
-        for (let i = 0; i < 14; i++) {
-          const ripple = (noise(i, x) * poolWidth + t * (2 + i % 4)) % (poolWidth - 16);
-          rect(x + ripple, y - (area.id === 'cave' ? 2 : 10) + i % 6 * 3, 2 + i % 10, 1, `${area.highlight}${i % 3 ? '65' : '9e'}`);
-        }
-      }
       for (const { x, y, damp } of benches) {
         if (!inFrame(x)) continue;
         for (let i = 0; i < 6; i++) {
@@ -353,7 +400,16 @@
           shape([[x + i * 5 - 3, ground], [x + i * 5, ground - h], [x + i * 5 + 3, ground]], '#89b99a');
         }
       }
-      for (const bench of benches) if (inFrame(bench.x)) kettle(bench, t, bench.damp);
+      for (const bench of benches) if (inFrame(bench.x)) {
+        if (brewing?.bench === bench) {
+          ctx.save();
+          ctx.translate(bench.x,bench.y);
+          ctx.scale(1.7,1.7);
+          activeKettle({x:0,y:0},t,brewing);
+          ctx.restore();
+        }
+        else kettle(bench,t,bench.damp);
+      }
       for (const item of deposits) if (inFrame(item.x)) resource(item, t);
       if (barrier) roots(t);
       if (area.intro && inFrame(switchplate.x)) {
@@ -385,11 +441,32 @@
         glow(mark.x, mark.y - 16, 21, color, .34);
         rect(mark.x - 3, mark.y - 17, 6, 4, color);
       }
-      if (area.goal.kind === 'seal' && inFrame(area.seal.x) && !progress.seal) {
-        const { x, y, color } = area.seal;
-        glow(x, y, 24, color, .55);
-        rect(x - 7, y - 9, 14, 18, '#864435');
-        rect(x - 4, y - 6, 8, 12, color);
+      for(const device of area.devices) if(inFrame(device.x)){
+        const {x,y,effect,id}=device;
+        const color=progress.devices?.[id]?'#8de6bd':Alchemy.effects[effect]?.color||'#ffd18a';
+        glow(x,y-12,23,color,.38);
+        shape([[x-9,y],[x-8,y-20],[x,y-26],[x+8,y-20],[x+9,y]],area.tint[3]);
+        rect(x-7,y-4,14,4,area.tint[6]);rect(x-2,y-18,4,12,color);
+        rect(x-5,y-15,11,2,color);
+      }
+      if(!trapsOff)for(const trap of area.traps)if(inFrame(trap.x)){
+        const pose=Campaign.trapPose(trap,trapClock);
+        const color={rock:'#dfab84',icicle:'#abedff',spore:'#a9dd7b',jet:'#ffa25e',beam:'#e2a8ff',cart:'#dac0a0',shell:'#a6e3d8'}[trap.type];
+        const {x,y,h,w}=pose;
+        rect(trap.x-7,trap.y-2,14,2,color);
+        if(pose.warning){glow(trap.x,trap.y-10,23,color,.48);rect(trap.x-1,trap.y-21,2,7,'#ffecab');rect(trap.x-1,trap.y-12,2,2,'#ffecab');}
+        if(!pose.active)continue;
+        if(trap.type==='beam'||trap.type==='jet'){
+          glow(x,y-h*.6,26,color,.45);
+          for(let i=-2;i<=2;i++)shape([[x+i*4-2,y],[x+i*2,y-h+Math.sin(t*21+i)*9],[x+i*4+3,y]],i%2?color:'#fff1d2');
+        }else if(trap.type==='spore'){
+          for(let i=0;i<17;i++){const a=i*2.39+t;rect(x+Math.cos(a)*w*(i%5)/5,y-11+Math.sin(a)*8,4,3,color);}
+        }else if(trap.type==='cart'){
+          shape([[x-w,y-17],[x+w,y-17],[x+9,y-4],[x-9,y-4]],color);rect(x-9,y-5,5,5,'#514159');rect(x+4,y-5,5,5,'#514159');
+        }else{
+          shape([[x-w,y-h],[x+5,y-h-2],[x+w,y-h*.55],[x+1,y],[x-6,y-3]],color);
+          rect(x-5,y-h+3,7,2,'#fff0d3');
+        }
       }
       for (const zone of field) {
         if (zone.effect === 'fire') fire(zone.x, zone.y, t, .85);

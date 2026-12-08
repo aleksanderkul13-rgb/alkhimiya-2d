@@ -23,127 +23,100 @@
       levels: ['Затонувший порог', 'Коралловый гребень', 'Сад трубочников', 'Стеклянный буй', 'Холодное течение', 'Затонувшая шахта', 'Тропа медуз', 'Провал прилива', 'Темень под рифом', 'Песнь левиафана'] },
   ];
 
-  const relief = [
-    { terrain: [272, 298, 271, 250, 272], ledges: [[75, 43, 99], [195, 70, 96], [329, 112, 121], [476, 63, 117]] },
-    { terrain: [264, 243, 264, 291, 272], ledges: [[109, 52, 140], [268, 91, 96], [396, 51, 135], [519, 115, 82]] },
-    { terrain: [272, 294, 305, 276, 251], ledges: [[70, 48, 96], [198, 104, 96], [325, 142, 116], [489, 106, 96]] },
-    { terrain: [250, 275, 253, 229, 254], ledges: [[91, 35, 91], [212, 81, 119], [357, 127, 105], [489, 72, 108]] },
-    { terrain: [272, 249, 272, 252, 275], ledges: [[61, 43, 83], [188, 88, 125], [348, 127, 93], [460, 45, 122]] },
-    { terrain: [274, 302, 281, 257, 272], ledges: [[83, 60, 104], [201, 111, 95], [338, 106, 115], [479, 82, 103]] },
-  ];
-  const block = (x, y, w, h = 14) => ({ x, y, w, h });
-  const chapterOf = index => Math.floor(index / 10);
-  const idOf = index => index === 0 ? 'cave' : `${chapters[chapterOf(index)].id}-${index % 10 + 1}`;
-  const seals = [
-    { effect: 'fire', name: 'восковую печать', instruction: 'Плесни огненным зельем. Вода → мох, умеренный нагрев, короткая выдержка.', material: 'ember', color: '#fa8460' },
-    { effect: 'frost', name: 'кипящий затвор', instruction: 'Охлади морозным настоем. Вода → кварц, без огня, короткая выдержка.', material: 'quartz', color: '#91e5ff' },
-    { effect: 'light', name: 'печать тени', instruction: 'Освети её сияющим настоем. Кристалл → вода, без огня, короткая выдержка.', material: 'crystal', color: '#d9a8ff' },
+  const perChapter = 3;
+  // Each plan specifies an authored skyline, ledges, landmarks, and a route objective.
+  const plans = [
+    ['Первый спуск', 'intro', 'Расчисти корни, найди книгу камнееда и испытай рикошетный меч.', [[1700,272],[1900,246],[2130,275],[2300,249],[2510,272]], [[1820,209,95],[2050,207,93]], [['rock',2180]], []],
+    ['Колокол осыпей', 'order', 'Простучи породу снизу вверх: нижний, средний и верхний колокол.', [[0,272],[220,268],[414,307],[623,283],[840,242],[1070,220],[1280,268],[1500,272]], [[436,242,135],[599,190,117],[747,144,139]], [['rock',530],['rock',956]], [[486,242,'Нижний колокол'],[652,190,'Средний колокол'],[808,144,'Верхний колокол']]],
+    ['Кузница под скалой', 'forge', 'Открой два меха и одолей Пещерного кузнеца.', [[0,272],[227,240],[420,246],[667,285],[848,294],[1050,272],[1470,272]], [[273,201,125],[675,233,175],[1130,224,116]], [['jet',754],['rock',1280]], [[329,201,'Левые меха'],[760,233,'Правые меха']]],
+    ['Синяя трещина', 'relay', 'Доставь ледяную линзу из трещины в сигнальный фонарь.', [[0,272],[170,270],[370,317],[616,311],[830,271],[1040,257],[1380,272]], [[303,244,99],[466,250,109],[628,222,126],[805,198,100]], [['icicle',402],['icicle',691]], [[535,250,'Ледяная линза'],[1190,264,'Сигнальный фонарь']]],
+    ['Гул озера', 'seal', 'Охлади кипящий затвор морозным настоем.', [[0,272],[201,274],[367,307],[828,306],[1018,265],[1410,272]], [[345,251,96],[510,235,106],[726,246,118],[900,220,104]], [['icicle',550],['jet',1100]], [[1220,267,'Кипящий затвор','frost']]],
+    ['Святилище льда', 'shrines', 'Сними ледяные печати огнём или рычагами и победи Ледяного стража.', [[0,272],[245,254],[419,260],[630,287],[850,282],[1200,272],[1500,272]], [[310,206,171],[657,229,129],[1043,233,78],[1230,207,121]], [['icicle',380],['icicle',748],['icicle',1300]], [[384,206,'Восточная печать','fire'],[702,229,'Западная печать','fire']]],
+    ['Мшистый каскад', 'garden', 'Разбуди корни живым настоем или полей их водой из цистерн.', [[0,272],[217,260],[440,289],[626,240],[818,275],[1050,237],[1430,272]], [[358,226,141],[577,192,132],[773,211,140],[998,185,110]], [['spore',486],['spore',864]], [[414,226,'Спящие корни','heal'],[829,211,'Молодая лиана','heal']]],
+    ['Большая крона', 'perch', 'Открой шлюз, нажав подвесную рукоять на вершине кроны.', [[0,272],[310,293],[710,318],[1100,303],[1370,272]], [[240,238,135],[385,204,120],[508,158,142],[680,119,164],[850,155,102],[1012,224,128]], [['spore',592],['rock',911]], [[767,119,'Рукоять под кроной']]],
+    ['Сердце джунглей', 'heart', 'Перекрой споровые отверстия и победи Сердце джунглей.', [[0,272],[198,230],[420,263],[667,303],[1000,292],[1175,272],[1580,272]], [[283,188,112],[547,219,94],[725,242,122],[1065,231,141]], [['spore',560],['spore',802],['spore',1320]], [[562,219,'Споровое отверстие у корней'],[800,242,'Споровое отверстие в кроне']]],
+    ['Сломанная орбита', 'relay', 'Забери звёздное стекло и вставь его в телескоп на верхней орбите.', [[0,272],[338,318],[663,312],[951,326],[1370,272]], [[247,219,107],[424,165,104],[590,203,127],[771,152,123],[965,109,137],[1143,153,100]], [['beam',656],['beam',1041]], [[479,165,'Звёздное стекло'],[1023,109,'Телескоп']]],
+    ['Нулевая шахта', 'sync', 'Включи обе антенны за 16 секунд. Первая погаснет, если опоздаешь.', [[0,272],[270,289],[564,317],[880,319],[1260,272]], [[219,216,126],[397,168,113],[600,140,130],[784,182,115],[1013,226,95]], [['beam',466],['beam',817]], [[453,168,'Нижняя антенна'],[833,182,'Верхняя антенна']]],
+    ['Око туманности', 'lens', 'Освети линзу настоем или настрой вручную и победи Око туманности.', [[0,272],[287,266],[500,311],[800,299],[1110,272],[1500,272]], [[366,208,126],[574,159,127],[754,194,98],[1100,215,132],[1310,179,128]], [['beam',642],['beam',1217]], [[632,159,'Линза обсерватории','light']]],
+    ['Обвал крепи', 'supports', 'Закрепи три подпорки. Грохот предупреждает о падении камней.', [[0,272],[209,249],[471,290],[631,305],[853,274],[1110,251],[1420,272]], [[346,220,150],[678,241,125],[859,201,116]], [['rock',424],['rock',718],['rock',1080]], [[467,220,'Подпорка штрека'],[738,241,'Подпорка над провалом'],[912,201,'Подпорка галереи']]],
+    ['Подъёмный штрек', 'brakes', 'Переведи стрелку и затормози вагонетку у подъёмника.', [[0,272],[230,236],[483,251],[721,291],[1002,301],[1280,272],[1500,272]], [[274,190,166],[546,210,145],[908,243,210]], [['cart',742],['cart',1098]], [[349,190,'Стрелка пути'],[1025,243,'Тормоз подъёмника']]],
+    ['Цепи смотрителя', 'chains', 'Освободи противовес и победи Смотрителя шахт.', [[0,272],[200,288],[540,309],[760,255],[1020,251],[1200,272],[1490,272]], [[284,226,137],[481,185,124],[671,222,154],[1001,204,115]], [['cart',473],['rock',770],['cart',1320]], [[546,185,'Цепь противовеса']]],
+    ['Чёрный базальт', 'seal', 'Охлади раскалённую задвижку. Не стой над трещинами, когда они светятся.', [[0,272],[260,255],[450,314],[668,300],[790,240],[1020,246],[1470,272]], [[342,225,129],[536,246,123],[688,198,118],[896,190,95]], [['jet',460],['jet',667],['jet',1140]], [[1220,258,'Раскалённая задвижка','frost']]],
+    ['Каменный дымоход', 'chimney', 'Закрой верхнюю заслонку, чтобы пар перестал бить из трещин.', [[0,272],[330,306],[620,326],[939,310],[1340,272]], [[223,229,136],[382,193,111],[516,154,120],[663,112,139],[851,165,100],[1006,219,119]], [['jet',466],['jet',748],['jet',973]], [[728,112,'Заслонка дымохода']]],
+    ['Логово огнеглота', 'foundry', 'Разомкни огненный контур у двух вентилей и победи Огнеглота.', [[0,272],[244,231],[443,272],[710,318],[1000,309],[1220,272],[1570,272]], [[367,218,122],[537,201,131],[722,236,133],[1028,242,91]], [['jet',610],['jet',796],['jet',1370]], [[590,201,'Впускной вентиль'],[786,236,'Выпускной вентиль']]],
+    ['Коралловый гребень', 'relay', 'Подними жемчужину из расщелины и установи её в навигационный буй.', [[0,272],[210,287],[428,322],[741,318],[1000,278],[1380,272]], [[284,236,98],[468,255,158],[701,211,104],[849,173,163],[1060,214,99]], [['shell',619],['shell',898]], [[544,255,'Жемчужина гребня'],[935,173,'Навигационный буй']]],
+    ['Холодное течение', 'flood', 'Сначала сбрось давление, затем открой затопленный шлюз.', [[0,272],[268,303],[520,322],[820,313],[1065,273],[1490,272]], [[316,235,170],[540,255,121],[737,225,148],[952,192,107]], [['shell',512],['jet',690],['shell',1150]], [[805,225,'Клапан давления'],[1000,192,'Рукоять шлюза']]],
+    ['Песнь левиафана', 'song', 'Настрой резонаторы от низкой ноты к высокой и победи Левиафана.', [[0,272],[269,303],[625,319],[974,298],[1210,272],[1580,272]], [[349,248,134],[538,207,110],[719,165,132],[990,207,103],[1240,212,100]], [['shell',417],['shell',777],['shell',1340]], [[407,248,'Низкий резонатор'],[592,207,'Средний резонатор'],[770,165,'Высокий резонатор']]],
   ];
 
+  const chapterOf = index => Math.floor(index / perChapter);
+  for (const [i, chapter] of chapters.entries()) chapter.levels = plans.slice(i * 3, i * 3 + 3).map(plan => plan[0]);
+  const block = (x, y, w, h = 14) => ({x,y,w,h});
   function prepare(index) {
-    const chapter = chapterOf(index);
-    const stage = index % 10;
+    const chapter = chapterOf(index), stage = index % perChapter, intro = index === 0;
     const base = chapters[chapter];
-    const intro = index === 0;
-    const start = intro ? 1700 : 650;
-    const chunks = (intro ? 5 : 6) + (stage % 3) + Number(stage === 9);
-    const exit = start + chunks * 640 + 300;
-    const area = {
-      ...base, index, chapter, stage, id: idOf(index), title: base.levels[stage], width: exit + 72, exit, intro,
-      difficulty: 1 + chapter * .30 + stage * .029, gravity: chapter === 3 ? .78 : chapter === 6 ? .70 : 1,
-      benches: intro ? [...cave.benches] : [{ x: 118, y: 272, damp: [2, 6].includes(chapter) }],
-      platforms: intro ? [...cave.platforms] : [block(0, 272, start, 96), block(248, 229, 126), block(460, 215, 110)],
-      deposits: intro ? [...cave.deposits] : [['water', 205, 272], ['ember', 291, 229], [base.reagents[stage % 5], 505, 215]],
-      pools: intro ? [...cave.pools] : [],
-      hazard: intro ? [...cave.hazard] : [],
-      encounters: intro ? cave.encounters.filter(([id]) => id !== 'smith') : [],
-      marks: [], props: [],
-    };
-
-    const addEncounter = (id, x, from, to, top) => area.encounters.push([id, x, from, to, top]);
-    for (let section = 0; section < chunks; section++) {
-      const x = start + section * 640;
-      const zone = relief[(index * 5 + section * 3 + Math.floor(section / 2)) % relief.length];
-      const ground = zone.terrain.map((y, slot) => {
-        const bias = chapter === 5 && slot === 2 ? 10 : chapter === 6 && slot === 1 ? 8 : 0;
-        return Math.min(311, y + bias);
-      });
-      const boundaries = [0, 128, 256, 384, 512, 640];
-      ground.forEach((y, slot) => area.platforms.push(block(x + boundaries[slot], y, 128, 102)));
-      zone.ledges.forEach(([offset, raise, width], slot) => {
-        const y = Math.max(108, 279 - raise + ((stage + slot + section) % 3 - 1) * 4);
-        area.platforms.push(block(x + offset, y, Math.min(width, 633 - offset)));
-        if (slot === 2 || (slot + stage + section) % 4 === 1) {
-          area.deposits.push([base.reagents[(stage + slot + section) % 5], x + offset + 27, y]);
-        }
-        if (section % 2 === 0 && slot === 2) area.marks.push({ x: x + offset + 62, y, id: `beacon-${section}` });
-      });
-      if (section % 2 || chapter === 6 || chapter === 1) area.pools.push([x + 143, 88, ground[1]]);
-      if (section % 3 === 1 || chapter === 5) area.hazard.push(x + 316);
-      area.props.push({ x: x + 24, y: ground[0], variant: (index + section) % 4 });
-      area.props.push({ x: x + 602, y: ground[4], variant: (index + section + 2) % 4 });
-      const first = base.fauna[(section + stage) % base.fauna.length];
-      addEncounter(first, x + 208, x + 90, x + 352);
-      if ((section + stage) % 2 === 1) {
-        const second = base.fauna[(section + stage + 2) % base.fauna.length];
-        const ledge = area.platforms.find(part => part.x === x + zone.ledges[2][0]);
-        addEncounter(second, ledge.x + 25, x + 285, x + 582, ledge.y);
+    const [title, kind, instruction, terrain, ledges, traps, targets] = plans[index];
+    const exit = terrain.at(-1)[0] - 58, width = exit + 58;
+    const platforms = intro ? [...cave.platforms] : [];
+    for (let i=1;i<terrain.length;i++) {
+      const [x0,y0]=terrain[i-1], [x1,y1]=terrain[i];
+      for(let x=x0;x<x1;x+=8){
+        const f=(x-x0)/(x1-x0);
+        const y=Math.round(y0+(y1-y0)*f+Math.sin(f*Math.PI*4)*2);
+        platforms.push({...block(x,y,Math.min(8,x1-x),390-y),grade:true});
       }
     }
-
-    const arena = start + chunks * 640;
-    area.platforms.push(block(arena, 272, 372, 96), block(arena + 60, 222, 91), block(arena + 190, 216, 72));
-    area.benches.push({ x: start + Math.floor(chunks / 2) * 640 + 31, y: 272, damp: [1, 2, 6].includes(chapter) });
-    area.benches.at(-1).y = Adventure.groundAt(area, area.benches.at(-1).x);
-    area.guardX = arena + 181;
-    area.guardType = stage === 9 ? base.boss : base.fauna[(stage + 2) % 4];
-    addEncounter(area.guardType, area.guardX, arena + 88, arena + 259);
-
-    const mark = area.marks.at(-1);
-    area.seal = { ...seals[(chapter + Number(stage === 7)) % seals.length], x: arena + 268, y: 252 };
-    area.side = { x: base.benches?.[0]?.x + 45 || 172, y: 272, name: base.npc, sprite: `npc-${base.id}` };
-    const reward = base.reagents[(stage + 3) % 5];
-    const request = base.reagents[stage % 5];
-    area.quest = stage % 3 === 0 ? { kind: 'deliver', request, count: 2, reward } : stage % 3 === 1 ?
-      { kind: 'hunt', enemy: base.fauna[stage % 4], reward } : { kind: 'survey', mark: mark.id, reward };
-    area.goal = stage === 9 ? { kind: 'boss' } : intro ? { kind: 'intro' } : [
-      { kind: 'guard' }, { kind: 'mark', count: 2 + chapter % 2 }, { kind: 'guard' }, { kind: 'seal' }, { kind: 'mark', count: 3 + chapter % 2 },
-      { kind: 'hunt', count: 4 + chapter % 3 }, { kind: 'guard' }, { kind: 'seal' }, { kind: 'hunt', count: 5 + chapter % 3 },
-    ][stage];
-    if (area.goal.kind === 'seal') {
-      const bench = area.benches.at(-1);
-      area.deposits.push(['water', bench.x + 27, bench.y], [area.seal.material, bench.x - 26, Adventure.groundAt(area, bench.x - 26)]);
-      area.deposits.push(['water', 388, 272], [area.seal.material, 548, 215]);
+    for (const [x,y,w] of ledges) platforms.push(block(x,y,w));
+    const area = { ...base,index,chapter,stage,id:intro?'cave':`${base.id}-route-${stage+1}`,title,width,exit,intro,platforms,terrain,
+      difficulty:1+chapter*.30+stage*.08,gravity:chapter===3?.78:chapter===6?.70:1, goal:{kind,instruction},
+      hazard:intro?[...cave.hazard]:[], props:[],marks:[], };
+    const ground = x => Adventure.groundAt(area,x);
+    area.exitY=ground(exit);
+    area.props=terrain.slice(1,-1).map(([x],i)=>({x,y:ground(x),variant:(i+stage)%4}));
+    area.benches=intro?cave.benches.map(b=>({...b})):[{x:106,y:ground(106),damp:[1,2,6].includes(chapter)},{x:exit-98,y:ground(exit-98),damp:[1,2,6].includes(chapter)}];
+    area.devices=targets.map(([x,y,name,effect],id)=>({x,y,name,effect,id}));
+    area.traps=traps.map(([type,x],id)=>({type,x,y:ground(x),id,offset:id*.87}));
+    area.pools=intro?cave.pools.map(([x,w,y])=>({x,w,y})):terrain.slice(1,-1).filter(([,y])=>y>=290&&chapter!==5).map(([x,y])=>({x:x-32,w:64,y}));
+    area.deposits=intro?cave.deposits.map(([id,x,y])=>({id,x,y})):ledges.map(([x,y,w],i)=>({id:base.reagents[(i+stage)%5],x:Math.round(x+w*.28),y}));
+    if(kind==='seal') {
+      const bench=area.benches.at(-1);
+      area.deposits.push({id:'water',x:bench.x-52,y:ground(bench.x-52)},{id:'quartz',x:bench.x-72,y:ground(bench.x-72)});
     }
+    area.side={x:intro?154:153,y:ground(intro?154:153),name:base.npc,sprite:`npc-${base.id}`};
+    area.quest={kind:'deliver',request:base.reagents[stage],count:1,reward:base.reagents[(stage+2)%5]};
+    const encounters=intro?cave.encounters.filter(([id])=>id!=='smith'):[];
+    for(const [i,[x,y,w]] of ledges.entries()) {
+      if(i%2===0) encounters.push([base.fauna[(i+stage)%4],x+w*.7,x+8,x+w-5,y]);
+    }
+    if(stage===2) encounters.push([base.boss,exit-175,exit-245,exit-40]);
+    area.encounters=encounters.map(([id,x,min,max,y],slot)=>({id,x,min,max,y,key:`${index}/${slot}`,guard:stage===2&&slot===encounters.length-1}));
+    return area;
+  }
+  const timed = kind => kind==='sync';
+  const ordered = kind => ['order','relay','brakes','flood','song'].includes(kind);
+  function isComplete(area, progress, state) {
+    if(area.intro)return !state.barrier && state.books.crawler && state.switchOpen;
+    return area.devices.every(d=>progress.devices?.[d.id]) && (area.stage!==2 || Boolean(state.bosses[area.boss]));
+  }
+  function describe(area,progress,state) {
+    const done=area.devices.filter(d=>progress.devices?.[d.id]).length;
+    return `${area.goal.instruction} · ${done}/${area.devices.length}${area.stage===2&&state.bosses[area.boss]?' · босс побеждён':''}`;
+  }
+  function oldIndex(index) {
+    index=Math.max(0,Math.min(69,Number(index)||0));
+    return Math.floor(index/10)*3+(index%10===9?2:index%10>=3?1:0);
+  }
+  function trapPose(trap,time) {
+    const phase=(time+trap.offset)%4;
+    const active=phase>=1.8 && phase<2.8;
+    const falling=['rock','icicle'].includes(trap.type);
     return {
-      ...area,
-      deposits: area.deposits.map(([id, x, y]) => ({ id, x, y, taken: false })),
-      pools: area.pools.map(([x, w, y]) => ({ x, w, y })),
-      encounters: area.encounters.map(([id, x, min, max, y], slot) => ({ id, key: `${index}/${slot}`, x, min, max, y, guard: slot === area.encounters.length - 1 })),
+      warning:phase>=.9&&phase<1.8, active,
+      x:trap.x+(trap.type==='cart'&&active?(phase-2.3)*150:0),
+      y:falling&&active?trap.y-65*(2.8-phase):trap.y,
+      h:falling?22:trap.type==='jet'?56:trap.type==='beam'?40:23,
+      w:trap.type==='cart'?14:trap.type==='spore'?26:trap.type==='beam'?18:12,
     };
   }
-
-  function isComplete(area, progress, state) {
-    switch (area.goal.kind) {
-      case 'intro': return !state.barrier && state.books.crawler && state.switchOpen;
-      case 'mark': return Object.keys(progress.marks).length >= area.goal.count;
-      case 'hunt': return Object.keys(progress.kills).length >= area.goal.count;
-      case 'seal': return progress.seal;
-      case 'guard': return progress.guard;
-      case 'boss': return progress.guard || Boolean(state.bosses[area.boss]);
-    }
-  }
-
-  function describe(area, progress) {
-    switch (area.goal.kind) {
-      case 'mark': return `Зажги путевые маяки · ${Object.keys(progress.marks).length}/${area.goal.count}. Ищи фиолетовые огни на выступах.`;
-      case 'hunt': return `Расчисти путь · ${Math.min(area.goal.count, Object.keys(progress.kills).length)}/${area.goal.count} врагов.`;
-      case 'seal': return `У выхода найди ${area.seal.name}. ${area.seal.instruction}`;
-      case 'guard': return `Доберись до выхода и победи стража · ${Adventure.enemies[area.guardType].name}.`;
-      case 'boss': return `Победи босса главы · ${Adventure.enemies[area.boss].name}.`;
-      default: return 'Испытай рикошетный меч и найди дальний выход.';
-    }
-  }
-
-  globalThis.Campaign = { chapters, prepare, isComplete, describe, size: chapters.length * 10 };
+  globalThis.Campaign={chapters,prepare,isComplete,describe,oldIndex,ordered,timed,trapPose,perChapter,size:plans.length};
 })();
