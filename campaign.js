@@ -3,60 +3,43 @@
 
   const { cave, ice, jungle } = Adventure.areas;
   const chapters = [
-    { ...cave, name: 'Каменная пещера', npc: 'Геолог Тихон', boss: 'smith', fauna: ['crawler', 'moth', 'beetle', 'shade'], reagents: ['iron', 'ember', 'crystal', 'coal', 'salt'],
-      levels: ['Первый спуск', 'Галерея осыпей', 'Каменные карманы', 'Ворота жилы', 'Звонкое ущелье', 'Соляной провал', 'Дымная штольня', 'Каменный колодец', 'Подступы к плавильне', 'Кузница под скалой'] },
-    { ...ice, name: 'Ледяная пещера', npc: 'Следопыт Иней', boss: 'guardian', fauna: ['frostling', 'skater', 'wisp', 'beetle'], reagents: ['quartz', 'salt', 'crystal', 'ember', 'water'],
-      levels: ['Порог инея', 'Синяя трещина', 'Замёрзшие карнизы', 'Лёд под ногами', 'Зал сосулек', 'Гул озера', 'Хрустальный подъём', 'Промёрзший мост', 'Следы стража', 'Святилище льда'] },
-    { ...jungle, name: 'Джунгли', npc: 'Травница Мята', boss: 'warden', fauna: ['spitter', 'raptor', 'bloom', 'moth'], reagents: ['fungus', 'resin', 'spores', 'ember', 'water'],
-      levels: ['Заросший вход', 'Мшистый каскад', 'Цветущая арка', 'Корневая цепь', 'Большая крона', 'Споровая ложбина', 'Мокрые руины', 'Гнездовье', 'К алтарю корней', 'Сердце джунглей'] },
+    { ...cave, name: 'Каменная пещера', npc: 'Геолог Тихон', boss: 'smith', fauna: ['crawler', 'moth', 'beetle', 'shade'], reagents: ['iron', 'ember', 'crystal', 'coal', 'salt'] },
+    { ...ice, name: 'Ледяная пещера', npc: 'Следопыт Иней', boss: 'guardian', fauna: ['frostling', 'skater', 'wisp', 'beetle'], reagents: ['quartz', 'salt', 'crystal', 'ember', 'water'] },
+    { ...jungle, name: 'Джунгли', npc: 'Травница Мята', boss: 'warden', fauna: ['spitter', 'raptor', 'bloom', 'moth'], reagents: ['fungus', 'resin', 'spores', 'ember', 'water'] },
     { id: 'space', name: 'Космическая пещера', npc: 'Звездочёт Небо', boss: 'nova', fauna: ['comet', 'arachnid', 'wisp', 'shade'], reagents: ['crystal', 'salt', 'quartz', 'spores', 'iron'], background: 'chapters-atlas.png', panel: 0,
-      tint: ['#303752', '#493564', '#5b4788', '#22213f', '#68589c', '#392957', '#7669a8'], highlight: '#dabdff', glow: '#c4a4ff', water: '#3d3973',
-      levels: ['Тихий кратер', 'Сломанная орбита', 'Звёздные уступы', 'Нулевая шахта', 'Нити кометы', 'Хвост метеора', 'Пыль созвездий', 'Обломки обсерватории', 'Край пустоты', 'Око туманности'] },
+      tint: ['#303752', '#493564', '#5b4788', '#22213f', '#68589c', '#392957', '#7669a8'], highlight: '#dabdff', glow: '#c4a4ff', water: '#3d3973' },
     { id: 'coal', name: 'Угольные шахты', npc: 'Шахтёр Грач', boss: 'overseer', fauna: ['burrow', 'minercrab', 'crawler', 'beetle'], reagents: ['coal', 'iron', 'resin', 'salt', 'fungus'], background: 'chapters-atlas.png', panel: 1,
-      tint: ['#423028', '#4f3729', '#634a35', '#302522', '#77523a', '#49352d', '#876747'], highlight: '#e5b573', glow: '#f5bc70', water: '#554934',
-      levels: ['Старая проходная', 'Брошенные вагонетки', 'Ламповая ниша', 'Обвал крепи', 'Глубокая жила', 'Угольный откос', 'Подъёмный штрек', 'Забитый ствол', 'Последний забой', 'Цепи смотрителя'] },
+      tint: ['#423028', '#4f3729', '#634a35', '#302522', '#77523a', '#49352d', '#876747'], highlight: '#e5b573', glow: '#f5bc70', water: '#554934' },
     { id: 'volcano', name: 'Вулканическая пещера', npc: 'Кузнец Искор', boss: 'inferno', fauna: ['salamander', 'ram', 'minercrab', 'bloom'], reagents: ['ember', 'coal', 'iron', 'salt', 'resin'], background: 'chapters-atlas.png', panel: 2,
-      tint: ['#4f2c2d', '#603537', '#794440', '#311e27', '#915141', '#4c2b31', '#996951'], highlight: '#ffac78', glow: '#ff9868', water: '#a43832',
-      levels: ['Дыхание вулкана', 'Чёрный базальт', 'Пепельные трещины', 'Тёплый обрыв', 'Лавовые террасы', 'Каменный дымоход', 'Серный уступ', 'Застывшая река', 'Раскалённый хребет', 'Логово огнеглота'] },
+      tint: ['#4f2c2d', '#603537', '#794440', '#311e27', '#915141', '#4c2b31', '#996951'], highlight: '#ffac78', glow: '#ff9868', water: '#a43832' },
     { id: 'ocean', name: 'Подводный мир', npc: 'Водолаз Ракушка', boss: 'leviathan', fauna: ['angler', 'tidecrab', 'comet', 'spitter'], reagents: ['water', 'quartz', 'spores', 'salt', 'crystal'], background: 'chapters-atlas.png', panel: 3,
-      tint: ['#1e4046', '#28545c', '#326773', '#17343c', '#40877e', '#214751', '#5a918a'], highlight: '#a4f3df', glow: '#78f0cb', water: '#1e6272',
-      levels: ['Затонувший порог', 'Коралловый гребень', 'Сад трубочников', 'Стеклянный буй', 'Холодное течение', 'Затонувшая шахта', 'Тропа медуз', 'Провал прилива', 'Темень под рифом', 'Песнь левиафана'] },
+      tint: ['#1e4046', '#28545c', '#326773', '#17343c', '#40877e', '#214751', '#5a918a'], highlight: '#a4f3df', glow: '#78f0cb', water: '#1e6272' },
   ];
 
   const perChapter = 3;
-  // Each plan specifies an authored skyline, ledges, landmarks, and a route objective.
-  const plans = [
-    ['Первый спуск', 'intro', 'Расчисти корни, найди книгу камнееда и испытай рикошетный меч.', [[1700,272],[1900,246],[2130,275],[2300,249],[2510,272]], [[1820,209,95],[2050,207,93]], [['rock',2180]], []],
-    ['Колокол осыпей', 'order', 'Простучи породу снизу вверх: нижний, средний и верхний колокол.', [[0,272],[220,268],[414,307],[623,283],[840,242],[1070,220],[1280,268],[1500,272]], [[436,242,135],[599,190,117],[747,144,139]], [['rock',530],['rock',956]], [[486,242,'Нижний колокол'],[652,190,'Средний колокол'],[808,144,'Верхний колокол']]],
-    ['Кузница под скалой', 'forge', 'Открой два меха и одолей Пещерного кузнеца.', [[0,272],[227,240],[420,246],[667,285],[848,294],[1050,272],[1470,272]], [[273,201,125],[675,233,175],[1130,224,116]], [['jet',754],['rock',1280]], [[329,201,'Левые меха'],[760,233,'Правые меха']]],
-    ['Синяя трещина', 'relay', 'Доставь ледяную линзу из трещины в сигнальный фонарь.', [[0,272],[170,270],[370,317],[616,311],[830,271],[1040,257],[1380,272]], [[303,244,99],[466,250,109],[628,222,126],[805,198,100]], [['icicle',402],['icicle',691]], [[535,250,'Ледяная линза'],[1190,264,'Сигнальный фонарь']]],
-    ['Гул озера', 'seal', 'Охлади кипящий затвор морозным настоем.', [[0,272],[201,274],[367,307],[828,306],[1018,265],[1410,272]], [[345,251,96],[510,235,106],[726,246,118],[900,220,104]], [['icicle',550],['jet',1100]], [[1220,267,'Кипящий затвор','frost']]],
-    ['Святилище льда', 'shrines', 'Сними ледяные печати огнём или рычагами и победи Ледяного стража.', [[0,272],[245,254],[419,260],[630,287],[850,282],[1200,272],[1500,272]], [[310,206,171],[657,229,129],[1043,233,78],[1230,207,121]], [['icicle',380],['icicle',748],['icicle',1300]], [[384,206,'Восточная печать','fire'],[702,229,'Западная печать','fire']]],
-    ['Мшистый каскад', 'garden', 'Разбуди корни живым настоем или полей их водой из цистерн.', [[0,272],[217,260],[440,289],[626,240],[818,275],[1050,237],[1430,272]], [[358,226,141],[577,192,132],[773,211,140],[998,185,110]], [['spore',486],['spore',864]], [[414,226,'Спящие корни','heal'],[829,211,'Молодая лиана','heal']]],
-    ['Большая крона', 'perch', 'Открой шлюз, нажав подвесную рукоять на вершине кроны.', [[0,272],[310,293],[710,318],[1100,303],[1370,272]], [[240,238,135],[385,204,120],[508,158,142],[680,119,164],[850,155,102],[1012,224,128]], [['spore',592],['rock',911]], [[767,119,'Рукоять под кроной']]],
-    ['Сердце джунглей', 'heart', 'Перекрой споровые отверстия и победи Сердце джунглей.', [[0,272],[198,230],[420,263],[667,303],[1000,292],[1175,272],[1580,272]], [[283,188,112],[547,219,94],[725,242,122],[1065,231,141]], [['spore',560],['spore',802],['spore',1320]], [[562,219,'Споровое отверстие у корней'],[800,242,'Споровое отверстие в кроне']]],
-    ['Сломанная орбита', 'relay', 'Забери звёздное стекло и вставь его в телескоп на верхней орбите.', [[0,272],[338,318],[663,312],[951,326],[1370,272]], [[247,219,107],[424,165,104],[590,203,127],[771,152,123],[965,109,137],[1143,153,100]], [['beam',656],['beam',1041]], [[479,165,'Звёздное стекло'],[1023,109,'Телескоп']]],
-    ['Нулевая шахта', 'sync', 'Включи обе антенны за 16 секунд. Первая погаснет, если опоздаешь.', [[0,272],[270,289],[564,317],[880,319],[1260,272]], [[219,216,126],[397,168,113],[600,140,130],[784,182,115],[1013,226,95]], [['beam',466],['beam',817]], [[453,168,'Нижняя антенна'],[833,182,'Верхняя антенна']]],
-    ['Око туманности', 'lens', 'Освети линзу настоем или настрой вручную и победи Око туманности.', [[0,272],[287,266],[500,311],[800,299],[1110,272],[1500,272]], [[366,208,126],[574,159,127],[754,194,98],[1100,215,132],[1310,179,128]], [['beam',642],['beam',1217]], [[632,159,'Линза обсерватории','light']]],
-    ['Обвал крепи', 'supports', 'Закрепи три подпорки. Грохот предупреждает о падении камней.', [[0,272],[209,249],[471,290],[631,305],[853,274],[1110,251],[1420,272]], [[346,220,150],[678,241,125],[859,201,116]], [['rock',424],['rock',718],['rock',1080]], [[467,220,'Подпорка штрека'],[738,241,'Подпорка над провалом'],[912,201,'Подпорка галереи']]],
-    ['Подъёмный штрек', 'brakes', 'Переведи стрелку и затормози вагонетку у подъёмника.', [[0,272],[230,236],[483,251],[721,291],[1002,301],[1280,272],[1500,272]], [[274,190,166],[546,210,145],[908,243,210]], [['cart',742],['cart',1098]], [[349,190,'Стрелка пути'],[1025,243,'Тормоз подъёмника']]],
-    ['Цепи смотрителя', 'chains', 'Освободи противовес и победи Смотрителя шахт.', [[0,272],[200,288],[540,309],[760,255],[1020,251],[1200,272],[1490,272]], [[284,226,137],[481,185,124],[671,222,154],[1001,204,115]], [['cart',473],['rock',770],['cart',1320]], [[546,185,'Цепь противовеса']]],
-    ['Чёрный базальт', 'seal', 'Охлади раскалённую задвижку. Не стой над трещинами, когда они светятся.', [[0,272],[260,255],[450,314],[668,300],[790,240],[1020,246],[1470,272]], [[342,225,129],[536,246,123],[688,198,118],[896,190,95]], [['jet',460],['jet',667],['jet',1140]], [[1220,258,'Раскалённая задвижка','frost']]],
-    ['Каменный дымоход', 'chimney', 'Закрой верхнюю заслонку, чтобы пар перестал бить из трещин.', [[0,272],[330,306],[620,326],[939,310],[1340,272]], [[223,229,136],[382,193,111],[516,154,120],[663,112,139],[851,165,100],[1006,219,119]], [['jet',466],['jet',748],['jet',973]], [[728,112,'Заслонка дымохода']]],
-    ['Логово огнеглота', 'foundry', 'Разомкни огненный контур у двух вентилей и победи Огнеглота.', [[0,272],[244,231],[443,272],[710,318],[1000,309],[1220,272],[1570,272]], [[367,218,122],[537,201,131],[722,236,133],[1028,242,91]], [['jet',610],['jet',796],['jet',1370]], [[590,201,'Впускной вентиль'],[786,236,'Выпускной вентиль']]],
-    ['Коралловый гребень', 'relay', 'Подними жемчужину из расщелины и установи её в навигационный буй.', [[0,272],[210,287],[428,322],[741,318],[1000,278],[1380,272]], [[284,236,98],[468,255,158],[701,211,104],[849,173,163],[1060,214,99]], [['shell',619],['shell',898]], [[544,255,'Жемчужина гребня'],[935,173,'Навигационный буй']]],
-    ['Холодное течение', 'flood', 'Сначала сбрось давление, затем открой затопленный шлюз.', [[0,272],[268,303],[520,322],[820,313],[1065,273],[1490,272]], [[316,235,170],[540,255,121],[737,225,148],[952,192,107]], [['shell',512],['jet',690],['shell',1150]], [[805,225,'Клапан давления'],[1000,192,'Рукоять шлюза']]],
-    ['Песнь левиафана', 'song', 'Настрой резонаторы от низкой ноты к высокой и победи Левиафана.', [[0,272],[269,303],[625,319],[974,298],[1210,272],[1580,272]], [[349,248,134],[538,207,110],[719,165,132],[990,207,103],[1240,212,100]], [['shell',417],['shell',777],['shell',1340]], [[407,248,'Низкий резонатор'],[592,207,'Средний резонатор'],[770,165,'Высокий резонатор']]],
+  const remarks=[
+    ['В этих пещерах жили кузнецы. Теперь их штреки ведут к подземной реке.','Сегодня гора гудит даже у входа.','Уголь здесь горит синим, когда в железе попадаются кристаллы.'],
+    ['Мы с Никой спустились с разницей в час. Её следы обрываются здесь.','Подо льдом всё ещё течёт вода.','Лёд иногда гудит, когда в глубине просыпается страж.'],
+    ['Ручей исчез после последней осыпи.','Ночью слышно, как гнездящиеся птицы отвечают друг другу.','Эти корни старше всех пещер вокруг.'],
+    ['Обломки падали сюда несколько ночей подряд.','Вниз здесь каждый раз находится в другом месте.','Обсерваторию построили вокруг первого кристалла.'],
+    ['Марек ушёл осматривать старую крепь и не вернулся.','На рельсах осталась свежая колея.','Смотритель всё ещё слышит звон цепей.'],
+    ['Раньше здесь была чёрная река. Теперь вся порода дышит жаром.','Пар слышно раньше, чем видно.','Если жерло затихло, внизу меняется течение.'],
+    ['Я нашёл окна лаборатории у самого рифа.','Течение каждую ночь меняет направление.','Сегодня косяки поднялись к самому потолку.'],
   ];
-
   const chapterOf = index => Math.floor(index / perChapter);
-  for (const [i, chapter] of chapters.entries()) chapter.levels = plans.slice(i * 3, i * 3 + 3).map(plan => plan[0]);
+  const size=chapters.length*perChapter;
+  for (const [i,chapter] of chapters.entries()) {
+    chapter.levels=Array.from({length:perChapter},(_,stage)=>RouteQuests.title(i*perChapter+stage));
+  }
   const block = (x, y, w, h = 14) => ({x,y,w,h});
   function prepare(index) {
     const chapter = chapterOf(index), stage = index % perChapter, intro = index === 0;
     const base = chapters[chapter];
-    const [title, kind, instruction, terrain, ledges, traps, targets] = plans[index];
-    const exit = terrain.at(-1)[0] - 58, width = exit + 58;
+    const layout = LevelLayouts['Route_' + String(index+1).padStart(2,'0')];
+    const title = base.levels[stage];
+    const terrain = layout.Grade.map(({x,y})=>[x,y]);
+    const ledges = layout.Ledge.map(({x,y,w})=>[x,y,w]);
+    const width = layout.width, exit = width - 58;
     const platforms = intro ? [...cave.platforms] : [];
     for (let i=1;i<terrain.length;i++) {
       const [x0,y0]=terrain[i-1], [x1,y1]=terrain[i];
@@ -67,56 +50,58 @@
       }
     }
     for (const [x,y,w] of ledges) platforms.push(block(x,y,w));
-    const area = { ...base,index,chapter,stage,id:intro?'cave':`${base.id}-route-${stage+1}`,title,width,exit,intro,platforms,terrain,
-      difficulty:1+chapter*.30+stage*.08,gravity:chapter===3?.78:chapter===6?.70:1, goal:{kind,instruction},
-      hazard:intro?[...cave.hazard]:[], props:[],marks:[], };
+    const groundExtension = layout?.Ground || [];
+    const rocks = layout?.Rock || [];
+    if (groundExtension.length) {
+      const [x,y]=terrain.at(-1);
+      const join=groundExtension[0].x-x;
+      if (join>0) platforms.push({...block(x,y,join,390-y),grade:true});
+      for (const step of groundExtension) platforms.push({...step,h:390-step.y,grade:true});
+    }
+    const rockBodies=rocks.map(item=>({...item,solidRock:true}));
+    platforms.push(...rockBodies);
+    const contour = groundExtension.length ? [...terrain,...groundExtension.filter(step=>step.x>terrain.at(-1)[0])
+      .map(({x,y})=>[x,y]),[width,groundExtension.at(-1).y]] : terrain;
+    const area = { ...base,index,chapter,stage,id:intro?'cave':`${base.id}-route-${stage+1}`,title,width,exit,intro,platforms,terrain:contour,
+      difficulty:1+chapter*.30+stage*.08,gravity:chapter===3?.78:chapter===6?.70:1, goal:{kind:'intro',instruction:'Огненный настой'},
+      hazard:intro?[...cave.hazard]:[], props:[],marks:[], rock:rockBodies,lava:layout?.Lava || [],lakes:layout?.Lake || [],
+      entranceToExtension:groundExtension[0]?.x, landmarks:layout?.Landmark || [],
+      darkness:layout?.Depth || [], sites:layout.Site.map(site=>({...site})),
+      addedTerrainAt:layout?.Site?.find(site=>site.kind==='extension')?.x };
     const ground = x => Adventure.groundAt(area,x);
     area.exitY=ground(exit);
     area.props=terrain.slice(1,-1).map(([x],i)=>({x,y:ground(x),variant:(i+stage)%4}));
-    area.benches=intro?cave.benches.map(b=>({...b})):[{x:106,y:ground(106),damp:[1,2,6].includes(chapter)},{x:exit-98,y:ground(exit-98),damp:[1,2,6].includes(chapter)}];
-    area.devices=targets.map(([x,y,name,effect],id)=>({x,y,name,effect,id}));
-    area.traps=traps.map(([type,x],id)=>({type,x,y:ground(x),id,offset:id*.87}));
-    area.pools=intro?cave.pools.map(([x,w,y])=>({x,w,y})):terrain.slice(1,-1).filter(([,y])=>y>=290&&chapter!==5).map(([x,y])=>({x:x-32,w:64,y}));
-    area.deposits=intro?cave.deposits.map(([id,x,y])=>({id,x,y})):ledges.map(([x,y,w],i)=>({id:base.reagents[(i+stage)%5],x:Math.round(x+w*.28),y}));
-    if(kind==='seal') {
-      const bench=area.benches.at(-1);
-      area.deposits.push({id:'water',x:bench.x-52,y:ground(bench.x-52)},{id:'quartz',x:bench.x-72,y:ground(bench.x-72)});
-    }
-    area.side={x:intro?154:153,y:ground(intro?154:153),name:base.npc,sprite:`npc-${base.id}`};
-    area.quest={kind:'deliver',request:base.reagents[stage],count:1,reward:base.reagents[(stage+2)%5]};
+    area.benches=layout.Bench.map(({x,y,damp},id)=>({x,y,damp,camp:id===0}));
+    area.traps=layout.Trap.map(({x,y,kind},id)=>({x,y,type:kind,id,extension:x>=area.entranceToExtension}));
+    area.devices=[];
+    area.pools=layout.Pool.map(({x,y,w})=>({x,y,w}));
+    area.deposits=layout.Deposit.map(({x,y,kind})=>({x,y,id:kind}));
+    area.mechanisms=layout.Mechanism.map(item=>({...item}));
+    area.zones=layout.Zone.map(zone=>({...zone}));
+    area.materials=layout.Material.map(({x,y,w,kind,reagent,temperature})=>({x,y,w,kind,reagent,temperature}));
+    area.side={x:intro?154:153,y:ground(intro?154:153),name:base.npc,sprite:`npc-${base.id}`,line:remarks[chapter][stage]};
     const encounters=intro?cave.encounters.filter(([id])=>id!=='smith'):[];
-    for(const [i,[x,y,w]] of ledges.entries()) {
+    for(const [i,[x,y,w]] of ledges.filter(([x])=>!area.entranceToExtension||x<area.entranceToExtension).entries()) {
       if(i%2===0) encounters.push([base.fauna[(i+stage)%4],x+w*.7,x+8,x+w-5,y]);
     }
     if(stage===2) encounters.push([base.boss,exit-175,exit-245,exit-40]);
     area.encounters=encounters.map(([id,x,min,max,y],slot)=>({id,x,min,max,y,key:`${index}/${slot}`,guard:stage===2&&slot===encounters.length-1}));
-    return area;
+    for (const patrol of layout?.Patrol || []) area.encounters.push({id:patrol.kind,x:patrol.x,
+      min:patrol.x-patrol.w/2,max:patrol.x+patrol.w/2,y:patrol.y,key:`${index}/patrol-${patrol.id}`});
+    return RouteQuests.configure(area);
   }
-  const timed = kind => kind==='sync';
-  const ordered = kind => ['order','relay','brakes','flood','song'].includes(kind);
+  function zoneAt(area,x,y) {
+    return area.zones?.find(zone=>x>=zone.x && x<=zone.x+zone.w && Math.abs(y-zone.y)<43);
+  }
   function isComplete(area, progress, state) {
-    if(area.intro)return !state.barrier && state.books.crawler && state.switchOpen;
-    return area.devices.every(d=>progress.devices?.[d.id]) && (area.stage!==2 || Boolean(state.bosses[area.boss]));
+    if(area.intro)return !state.barrier;
+    const boss=area.stage!==2||Boolean(state.bosses[area.boss]);
+    return boss&&(Boolean(progress.mission?.done)||area.stage===2&&area.goal.kind!=='smithy');
   }
-  function describe(area,progress,state) {
-    const done=area.devices.filter(d=>progress.devices?.[d.id]).length;
-    return `${area.goal.instruction} · ${done}/${area.devices.length}${area.stage===2&&state.bosses[area.boss]?' · босс побеждён':''}`;
-  }
+  const describe = area => area.goal.instruction;
   function oldIndex(index) {
     index=Math.max(0,Math.min(69,Number(index)||0));
     return Math.floor(index/10)*3+(index%10===9?2:index%10>=3?1:0);
   }
-  function trapPose(trap,time) {
-    const phase=(time+trap.offset)%4;
-    const active=phase>=1.8 && phase<2.8;
-    const falling=['rock','icicle'].includes(trap.type);
-    return {
-      warning:phase>=.9&&phase<1.8, active,
-      x:trap.x+(trap.type==='cart'&&active?(phase-2.3)*150:0),
-      y:falling&&active?trap.y-65*(2.8-phase):trap.y,
-      h:falling?22:trap.type==='jet'?56:trap.type==='beam'?40:23,
-      w:trap.type==='cart'?14:trap.type==='spore'?26:trap.type==='beam'?18:12,
-    };
-  }
-  globalThis.Campaign={chapters,prepare,isComplete,describe,oldIndex,ordered,timed,trapPose,perChapter,size:plans.length};
+  globalThis.Campaign={chapters,prepare,isComplete,describe,oldIndex,perChapter,zoneAt,size};
 })();

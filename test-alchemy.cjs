@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-for (const file of ['alchemy.js','deep-alchemy.js','material-world.js','adventure.js','campaign.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname,file),'utf8'),{filename:file});
+for (const file of ['alchemy.js','deep-alchemy.js','hydraulics.js','material-world.js','adventure.js','level-layouts.js','expedition.js','route-quests.js','campaign.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname,file),'utf8'),{filename:file});
 let checks=0;
 function test(name,fn){fn();checks++;console.log('PASS',name);}
 const catalog={...Alchemy.base};
@@ -124,5 +124,163 @@ test('Pressure and heavy impacts break ice into persistent shards rather than re
   world.update(1/30);assert.equal(lid.type,'ice-shard');assert.equal(world.mass,4);
   const other=MaterialWorld.create(room,catalog,empty);other.put('ice',120,174,'water',-30);other.shatter(120,174,3);run(other,.2);
   assert.equal([...other.cells.values()][0].type,'ice-shard');
+});
+test('New lakes contain water only and legacy bank props are removed without deleting native water',()=>{
+  const a=Campaign.prepare(0);
+  const world=MaterialWorld.create(a,catalog);
+  assert.ok(world.mass>0 && [...world.cells.values()].every(cell=>cell.type==='water'));
+  const pool=a.pools[0];
+  const bankX=pool.x+pool.w+18;
+  assert.ok(world.put('metal',bankX,pool.y-6,'iron',20));
+  const snapshot=world.snapshot();snapshot.version=2;
+  const restored=MaterialWorld.create(a,catalog,snapshot);
+  assert.equal(restored.mass,world.mass-1);
+  assert.ok([...restored.cells.values()].every(cell=>cell.type==='water'));
+});
+test('IntGrid lakes seed a legacy save once and preserve changes after reopening',()=>{
+  const area=Campaign.prepare(3);
+  assert.ok(area.lakes.length);
+  const before=MaterialWorld.create(area,catalog);
+  const legacy=before.snapshot();
+  legacy.version=3;legacy.cells=legacy.cells.filter(([column])=>column*6<area.entranceToExtension);
+  const upgraded=MaterialWorld.create(area,catalog,legacy);
+  assert.equal(upgraded.mass,before.mass);
+  upgraded.drain(area.entranceToExtension,area.width,10000);
+  const restored=MaterialWorld.create(area,catalog,upgraded.snapshot());
+  assert.equal(restored.mass,upgraded.mass);
+  assert.ok(restored.mass<before.mass);
+});
+test('A direct light potion can be discovered before obtaining an enchantment book',()=>{
+  assert.equal(brew(['water','crystal'],{heat:0,time:1}).id,'charm-light');
+});
+test('Creature forces move water and loose grains without deleting mass, and resin grips',()=>{
+  const world=MaterialWorld.create(room,catalog,empty);
+  world.put('water',120,155);
+  world.put('sand',126,162,'quartz');
+  world.put('liquid',102,163,'resin');
+  assert.ok(world.traction(104,168).speed<.6);
+  const original=[...world.cells.values()].filter(c=>c.type!=='liquid').map(c=>c.x);
+  assert.equal(world.displace(117,165,1,.9),2);
+  assert.equal(world.mass,3);
+  assert.deepEqual([...world.cells.values()].filter(c=>c.type!=='liquid').map(c=>c.x).sort(),original.map(x=>x+1).sort());
+  world.put('wood',144,162,'resin');
+  world.heatAt(144,162,1);
+  assert.ok(world.luminous(130,170).some(source=>source.effect==='fire'));
+});
+test('The order of reagents cannot overwrite a batch with distinct traits',()=>{
+  const first=brew(['water','ember']),second=brew(['ember','water']);
+  catalog[first.id]=first.material;
+  const before=brew([first.id,'water']);
+  catalog[second.id]=second.material;
+  assert.notEqual(first.id,second.id);
+  assert.deepEqual(brew([first.id,'water']),before);
+  for(const id of Object.keys(Alchemy.base)){
+    const p=Alchemy.properties(Alchemy.base[id]);
+    assert.ok(p.melting<p.boiling,id);
+  }
+});
+test('Impact waits for contact, fires once per batch, and survives a save in mid-air',()=>{
+  const materials={...catalog,impact:{...catalog['charm-light'],trigger:3}};
+  let calls=0;
+  let world=MaterialWorld.create(room,materials,empty,()=>{},()=>calls++);
+  world.apply(120,72,'impact');
+  run(world,.1);assert.equal(calls,0);
+  assert.ok([...world.cells.values()].every(c=>!c.activated));
+  world=MaterialWorld.create(room,materials,world.snapshot(),()=>{},()=>calls++);
+  run(world,2);assert.equal(calls,1);
+  assert.ok([...world.cells.values()].every(c=>c.activated));
+  const struck=MaterialWorld.create(room,materials,empty,()=>{},()=>calls++);
+  struck.apply(120,90,'impact');struck.shatter(120,90,.5);
+  run(struck,.05);assert.equal(calls,2);
+});
+test('Stored light fades on a reloaded map, while a storm potion charges real water',()=>{
+  const world=MaterialWorld.create(room,catalog,empty);
+  world.apply(120,120,'charm-light');
+  run(world,6);
+  assert.ok(world.luminous(0,300).some(c=>c.remaining>0&&c.remaining<10));
+  const after=MaterialWorld.create(room,catalog,world.snapshot());run(after,10);
+  assert.equal(after.luminous(0,300).length,0);
+  const pool=MaterialWorld.create(room,catalog,empty);
+  for(let i=0;i<6;i++)pool.put('water',126+i*6,174);
+  pool.apply(120,172,'charm-shock');
+  assert.ok([...pool.cells.values()].some(c=>c.type==='water'&&c.charge>1));
+});
+test('A complete sample wins over nearer grains. Decanting and spraying preserve charge',()=>{
+  const world=MaterialWorld.create(room,catalog,empty);
+  world.put('sand',120,155,'quartz');
+  for(let i=0;i<6;i++)world.put('water',114+i*6,174);
+  for(const cell of world.cells.values())if(cell.type==='water')cell.charge=1;
+  const sample=world.collect(120,155);assert.equal(sample.id,'water');assert.equal(world.mass,1);
+  const materials={...catalog,sample:{...catalog['charm-shock'],storedCharge:sample.charge}};
+  for(const portions of [1,3]){
+    const pool=MaterialWorld.create(room,materials,empty);
+    for(let i=0;i<6;i++)pool.put('water',126+i*6,174);
+    for(let i=0;i<portions;i++)pool.apply(120+i*6,165,'sample',1/portions);
+    assert.equal([...pool.cells.values()].reduce((v,c)=>v+c.charge,0),6);
+  }
+});
+test('Dormant nutrients require heat and adjacent wood cannot corrode itself',()=>{
+  const materials={...catalog,food:{...catalog['charm-heal'],trigger:1}};
+  const world=MaterialWorld.create(room,materials,empty);
+  world.put('plant',114,174,'fungus');world.apply(126,174,'food');
+  world.put('wood',240,174,'resin');world.put('wood',246,174,'resin');
+  run(world,.1);
+  assert.equal([...world.cells.values()].filter(c=>c.type==='plant').length,1);
+  for(const c of world.cells.values())if(c.id==='food')c.temperature=80;
+  run(world,.2);
+  assert.ok([...world.cells.values()].some(c=>c.type==='plant'&&c.id==='food'));
+  run(world,10);
+  assert.ok([...world.cells.values()].filter(c=>c.id==='resin').every(c=>c.type==='wood'&&c.health===1));
+});
+test('Overlapping moving and removed ledges do not erase static terrain',()=>{
+  const a={x:114,y:66,w:48,h:18},b={...a};
+  const area={...room,platforms:[...room.platforms,a,b]};
+  const world=MaterialWorld.create(area,catalog,empty);
+  assert.equal(world.put('sand',120,72,'quartz'),false);
+  a.x=180;world.updateGeometry(a);
+  assert.equal(world.put('sand',120,72,'quartz'),false);
+  area.platforms.pop();world.updateGeometry(b);
+  assert.equal(world.put('sand',120,72,'quartz'),true);
+  assert.equal(world.put('sand',186,72,'quartz'),false);
+});
+test('All 1152 basic recipes have ordered phase thresholds and quartz boils after melting',()=>{
+  const base=Object.keys(Alchemy.base).filter(k=>!k.startsWith('charm-'));
+  let count=0;
+  for(const a of base)for(const b of base)for(const heat of [0,1,2,3])for(const time of [0,1]){
+    const p=Alchemy.properties(brew([a,b],{heat,time}).material);
+    assert.ok(p.melting<p.boiling,[a,b,heat,time]);count++;
+  }
+  assert.equal(count,1152);
+  const world=MaterialWorld.create(room,catalog,empty);
+  const p=Alchemy.properties(catalog.quartz);
+  world.put('sand',120,174,'quartz',p.melting+5);
+  const c=[...world.cells.values()][0];
+  world.update(1/30);assert.equal(c.type,'liquid');
+  c.temperature=p.boiling+5;world.update(1/30);assert.equal(c.type,'steam');
+});
+test('Communicating vessels settle across openings, never through an intact wall',()=>{
+  for(const gap of [0,2,4,8]){
+    const area={width:180,chapter:0,platforms:[{x:0,y:180,w:180,h:100},{x:84,y:6,w:12,h:174-gap*6}],pools:[]};
+    const w=MaterialWorld.create(area,catalog);
+    for(let y=18;y<30;y++)for(let x=1;x<14;x++)w.put('water',x*6,y*6);
+    run(w,10);
+    const cells=[...w.cells.values()];
+    const height=x=>30-Math.min(30,...cells.filter(c=>c.x>=x&&c.x<x+13).map(c=>c.y));
+    assert.equal(w.mass,156);
+    if(!gap)assert.deepEqual([height(1),height(16)],[12,0]);
+    else assert.ok(height(16)>0&&Math.abs(height(1)-height(16))<=1);
+  }
+});
+test('Ice, sand and wooden platforms lose support and settle with no lost particles',()=>{
+  for(const type of ['ice','wood','sand']){
+    const block={x:120,y:90,w:72,h:12};
+    const a={width:300,chapter:0,platforms:[{x:0,y:222,w:300,h:90},block],pools:[]};
+    const w=MaterialWorld.create(a,catalog);
+    for(let i=0;i<9;i++)w.put(type,126+i*6,84,type==='ice'?'water':type==='wood'?'resin':'quartz',type==='ice'?-7:20);
+    run(w,.2);assert.ok([...w.cells.values()].every(c=>c.y*6===84));
+    a.platforms.pop();w.updateGeometry(block);run(w,1.5);
+    assert.ok([...w.cells.values()].every(c=>c.y*6===216));
+    assert.equal(w.mass,9);
+  }
 });
 console.log(`${checks} groups passed`);

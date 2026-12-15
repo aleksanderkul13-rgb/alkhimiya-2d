@@ -6,25 +6,44 @@
   <title>Тигель глубин</title>
   <meta name="description" content="Подземная лаборатория. Собирай реагенты, открывай реакции и испытывай свои зелья в пещере.">
   <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/howler.min.js"></script>
+  <script defer src="vendor/matter.min.js"></script>
+  <script defer src="vendor/pixi.min.js"></script>
+  <script defer src="game-audio.js"></script>
+  <script defer src="world-objects.js"></script>
+  <script defer src="level-layouts.js"></script>
+  <script defer src="pixi-effects.js"></script>
   <script defer src="alchemy.js"></script>
   <script defer src="deep-alchemy.js"></script>
+  <script defer src="vendor/d3-array-3.2.4.min.js"></script>
+  <script defer src="vendor/d3-contour-4.0.2.min.js"></script>
+  <script defer src="vendor/poly-decomp-0.3.0.min.js"></script>
+  <script defer src="hydraulics.js"></script>
   <script defer src="material-world.js"></script>
+  <script defer src="fracture.js"></script>
   <script defer src="alchemy-fx.js"></script>
   <script defer src="adventure.js"></script>
+  <script defer src="expedition.js"></script>
+  <script defer src="route-quests.js"></script>
   <script defer src="campaign.js"></script>
   <script defer src="music.js"></script>
   <script defer src="scenery.js"></script>
+  <script defer src="cave-view.js"></script>
   <script defer src="reagent-icons.js"></script>
+  <script defer src="campaign-save.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <main class="game" aria-label="Тигель глубин">
     <canvas id="world" width="640" height="360" tabindex="-1" aria-label="Игровая пещера"></canvas>
+    <canvas id="world-fx" aria-hidden="true" hidden></canvas>
     <header class="hud">
       <div><h1>Тигель глубин</h1><p id="expedition"></p></div>
-      <div class="status"><div id="health" aria-label="Здоровье"></div><button id="music" type="button" class="music" aria-label="Музыка" aria-pressed="true" title="Музыка · M">♫</button><button id="journal" type="button">Журнал <kbd>J</kbd></button></div>
+      <div class="status"><div id="health" aria-label="Здоровье"></div><button id="music" type="button" class="music" aria-label="Музыка" aria-pressed="true" title="Музыка · M">♫</button><button id="pause" type="button" aria-label="Пауза" title="Пауза · P / Esc">Ⅱ</button><button id="journal" type="button">Журнал <kbd>J</kbd></button></div>
     </header>
+    <p id="immortal-status" hidden>Бессмертие</p>
     <div class="objective"><span></span><p id="objective"></p></div>
+    <p id="save-status" role="alert" hidden></p>
     <p id="notice" class="notice" role="status"></p>
     <div id="context" class="context" hidden></div>
     <div id="boss" class="boss" hidden><span id="boss-name"></span><progress id="boss-hp" aria-label="Здоровье босса"></progress></div>
@@ -33,9 +52,14 @@
         <button id="potion" type="button" title="Выбрать зелье"><span class="icon flask"></span><span><small>Зелье · 1</small><strong id="potion-name">Пусто</strong></span></button>
         <button id="sword" type="button" title="Бросить меч"><span class="icon blade"></span><span><small>Меч · F</small><strong id="sword-name">Кулаки · X</strong></span></button>
       </div>
-      <div class="desktop-controls"><span><kbd>A</kbd> <kbd>D</kbd> ходьба</span><span><kbd>Пробел</kbd> прыжок</span><span><kbd>S</kbd> спуск</span><span><kbd>Shift</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>Q</kbd> зелье</span><span><kbd>X</kbd> удар</span><span><kbd>R</kbd> образец</span></div>
-      <div class="touch-controls" aria-label="Сенсорное управление"><button type="button" data-key="KeyA" aria-label="Влево">◀</button><button type="button" data-key="KeyD" aria-label="Вправо">▶</button><button type="button" data-key="Space">Прыжок</button><button type="button" data-key="KeyS" aria-label="Спуститься с платформы">▼</button><button type="button" data-key="ShiftLeft">Рывок</button><button type="button" data-key="KeyE">Действие</button><button type="button" data-key="KeyQ">Зелье</button><button type="button" data-key="KeyX">Удар</button><button type="button" data-key="KeyR">Образец</button></div>
+      <div class="desktop-controls"><span><kbd>A</kbd> <kbd>D</kbd> ходьба</span><span><kbd>Пробел</kbd> прыжок</span><span><kbd>W</kbd> <kbd>S</kbd> вверх и вниз</span><span><kbd>G</kbd> копать</span><span><kbd>Shift</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>Q</kbd> зелье</span><span><kbd>X</kbd> удар</span><span><kbd>R</kbd> образец</span><span><kbd>T</kbd> трос</span></div>
+      <div class="touch-controls" aria-label="Сенсорное управление"><button type="button" data-key="KeyA" aria-label="Влево">◀</button><button type="button" data-key="KeyD" aria-label="Вправо">▶</button><button type="button" data-key="Space">Прыжок</button><button type="button" data-key="KeyW" aria-label="Подтянуться или всплыть">▲</button><button type="button" data-key="KeyG">Копать</button><button type="button" data-key="KeyS" aria-label="Спуститься с платформы">▼</button><button type="button" data-key="ShiftLeft">Рывок</button><button type="button" data-key="KeyE">Действие</button><button type="button" data-key="KeyQ">Зелье</button><button type="button" data-key="KeyX">Удар</button><button type="button" data-key="KeyR">Образец</button><button type="button" data-key="KeyT">Трос</button></div>
     </footer>
+    <div class="camera-controls" role="group" aria-label="Масштаб камеры">
+      <button id="zoom-out" type="button" aria-label="Отдалить камеру">−</button>
+      <button id="zoom-reset" type="button" aria-label="Сбросить масштаб камеры">100%</button>
+      <button id="zoom-in" type="button" aria-label="Приблизить камеру">+</button>
+    </div>
     <dialog id="panel" aria-labelledby="panel-title"><div class="panel-header"><div><p id="panel-subtitle"></p><h2 id="panel-title"></h2></div><button id="close" type="button" aria-label="Закрыть">×</button></div><div id="panel-content"></div></dialog>
   </main>
 </body>

@@ -11,7 +11,7 @@
     if(motes.length>650)motes.splice(0,motes.length-650);
   }
   function update(dt){for(let i=motes.length-1;i>=0;i--){const p=motes[i];p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.exp(-dt*2);p.vy+=(p.effect==='fire'?-35:28)*dt;if(p.age>=p.life)motes.splice(i,1);}}
-  function render(ctx,camera,width,t,player,field,coating) {
+  function render(ctx,camera,width,t,player,field,coating,gpu=false) {
     ctx.save();ctx.translate(-Math.floor(camera),0);
     for(const z of field) {
       if(z.x<camera-80||z.x>camera+width+80)continue;
@@ -27,7 +27,7 @@
         else {ctx.fillRect(x,y,2+(i%2),z.effect==='fire'?6:2);}
       }
     }
-    for(const p of motes) {
+    if (!gpu) for(const p of motes) {
       ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.strokeStyle=p.color;ctx.fillStyle=p.color;ctx.lineWidth=1;
       if(p.effect==='frost'){ctx.fillRect(p.x-2,p.y,5,1);ctx.fillRect(p.x,p.y-2,1,5);}
       else if(p.effect==='shock'){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-3,p.y+4);ctx.lineTo(p.x+2,p.y+6);ctx.stroke();}
@@ -65,5 +65,5 @@
     }
     ctx.restore();
   }
-  globalThis.AlchemyFX={emit,update,render,worldPreview,clear:()=>{motes.length=0;}};
+  globalThis.AlchemyFX={emit,update,render,worldPreview,motes,clear:()=>{motes.length=0;}};
 })();

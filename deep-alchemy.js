@@ -15,15 +15,15 @@
     water: { density: 1, melting: 0, heatCapacity: 4, conductivity: .6, electrical: .3, solubility: 1, cold: .3 },
     ember: { density: .6, fuel: 1, ignition: 75, volatility: .6, reactivity: .8, stability: .4, solubility: .5 },
     iron: { density: 7.8, conductivity: .95, electrical: .95, capacitance: .7, strength: .95, melting: 550, boiling: 1200, solubility: .05, brittleness: .2 },
-    crystal: { density: 2.8, magic: 1, capacitance: .9, gravity: -.5, impulse: .6, brittleness: .9, melting: 300, solubility: .4 },
+    crystal: { density: 2.8, magic: 1, capacitance: .9, gravity: -.5, impulse: .6, brittleness: .9, melting: 300, boiling: 900, solubility: .4 },
     fungus: { density: .7, life: 1, solubility: .9, fuel: .2, stability: .9 },
     salt: { density: 2.1, electrical: .85, reactivity: .8, capacitance: .8, solubility: 1, magic: .25 },
     resin: { density: .9, viscosity: .95, adhesion: .95, friction: .95, fuel: .7, acidity: .8, solubility: .2, elasticity: .7, ignition: 110 },
-    quartz: { density: 2.6, cold: 1, magic: .35, heatCapacity: 2, friction: .05, brittleness: .95, melting: 350, solubility: .6 },
+    quartz: { density: 2.6, cold: 1, magic: .35, heatCapacity: 2, friction: .05, brittleness: .95, melting: 350, boiling: 980, solubility: .6 },
     spores: { density: .15, volatility: 1, life: .5, magic: .7, gravity: -.8, impulse: .4, stability: .3, reactivity: .7 },
     coal: { density: 1.4, fuel: 1, ignition: 160, solubility: .05, strength: .5, brittleness: .85 },
     fire: { fuel: .85, temperature: 90, ignition: 100, volatility: .55 },
-    alloy: { density: 5.2, elasticity: .95, impulse: .8, strength: .9, conductivity: .8, electrical: .8, magic: .7, melting: 500, solubility: .05 },
+    alloy: { density: 5.2, elasticity: .95, impulse: .8, strength: .9, conductivity: .8, electrical: .8, magic: .7, melting: 500, boiling: 1350, solubility: .05 },
   };
   const extraEffects = {
     water: { name: 'Вода', potion: 'Пещерная вода', color: '#70cfff', blade: 'смачивает поверхность', armor: 'смывает временное покрытие' },
@@ -51,7 +51,10 @@
       if (material.effect === 'frost') p.cold = 1;
       if (material.effect === 'heal') p.life = 1;
       if (material.effect === 'fire') p.fuel = .85;
-      if (material.effect === 'shock') p.electrical = .9;
+      if (material.effect === 'shock') {
+        p.electrical = .9;
+        p.magic = 1;
+      }
       material.effects = [material.effect];
     }
   }
@@ -66,6 +69,7 @@
   function react(sequence, catalog, options = {}) {
     if (sequence.length < 2 || sequence.some(id => !catalog[id])) return null;
     const o = { heat: 1, time: 0, damp: false, stir: 0, process: 0, trigger: 0, ambient: 20, ...options };
+    if (o.recipe !== undefined) o.known = o.recipe ? [o.recipe] : [];
     const legacy = originalReact(sequence, catalog, o);
     if (!legacy) return null;
     const canonical = !legacy.id.startsWith('mix-') && !o.stir && !o.process && !o.trigger;
@@ -106,7 +110,9 @@
     const potency = clamp((.65 + energy * dissolved) * (o.process === 3 ? 1.25 : 1) / Math.max(1, modifiers.length * .65), .45, 2.4);
     const duration = clamp(3 + p.stability * 6 + p.adhesion * 5 + water * 8 - p.volatility * 3 - p.cold * 2, 2, 18);
     const radius = clamp(22 + water * 27 + p.volatility * 12 - p.viscosity * 14, 14, 60);
-    const id = canonical ? legacy.id : `deep-${hash(JSON.stringify([physical, modifiers, potency, duration, radius, liquid, o.trigger]))}`;
+    // Traits also affect later reactions, even for mixtures that look alike now.
+    const signature=[physical, modifiers, potency, duration, radius, liquid, o.trigger, legacy.material.traits];
+    const id = canonical ? legacy.id : 'deep-' + hash(JSON.stringify(signature));
     const color = danger ? '#b29385' : A.effects[main]?.color || legacy.material.color;
     const name = canonical ? legacy.material.name : `${danger ? 'Обожжённый остаток' : liquid ? `${A.effects[main]?.name || 'Смешанный'} · ${delivery} настой` : 'Реактивный осадок'} ${id.slice(-4).toUpperCase()}`;
     const material = { ...legacy.material, name, color, physical, liquid,
@@ -115,16 +121,29 @@
       classes: [...new Set([...modifiers.map(e => e === 'heal' ? 'Восстановление' : ['gravity','leap','haste','fury','ricochet'].includes(e) ? 'Физика' : e === 'guard' ? 'Защита' : ['sticky','split','light','beam'].includes(e) ? 'Трансформация' : 'Стихии'), ...(o.trigger || danger ? ['Реактивное'] : [])])],
     };
     // Canonical identities keep immutable parameters across recipes and old saves.
-    if (canonical) Object.assign(material, A.base[id], { physical: { ...A.base[id].physical } });
+    if (canonical) {
+      Object.assign(material, A.base[id], { physical: { ...A.base[id].physical } });
+      if (!material.effect) material.effects=[];
+    }
     const yieldCount = o.process === 2 || o.process === 3 || o.process === 4 ? Math.max(1, Math.floor(sequence.length / 2)) : sequence.length;
     const byproduct = [2,4].includes(o.process) ? {
       id: `${id}-sediment`, count: sequence.length-yieldCount,
       material: {...material, name: `Осадок · ${material.name}`, liquid:false, phase:'powder', trigger:0,
         physical:{...physical, viscosity:Math.min(1,physical.viscosity+.2), volatility:physical.volatility*.3, solubility:physical.solubility*.5} }
     } : null;
-    return { id, material, danger, yieldCount, byproduct, formula: { sequence: [...sequence], ...o, known: undefined },
+    return { id, material, danger, yieldCount, byproduct, formula: { sequence: [...sequence], ...o, known: undefined, version: 2,
+      recipe: legacy.id.startsWith('charm-') ? legacy.material.effect : null },
       notes: `${delivery}; ${danger ? 'перегрев топлива' : `сила ${potency.toFixed(1)}, радиус ${Math.round(radius)}, действие ${duration.toFixed(1)} с`}` };
   }
+  // Named potions have the same complete profile at startup and after brewing.
+  for (const [effect, recipe] of Object.entries(A.effects)) {
+    if (!recipe.pair) continue;
+    const outcome=react(recipe.pair,A.base,{heat:recipe.heat,time:1,known:[effect]});
+    A.base[outcome.id]=outcome.material;
+  }
+  A.base.fire=react(['water','ember'],A.base,{heat:1}).material;
+  A.base.alloy=react(['iron','crystal'],A.base,{heat:2}).material;
+
   function describe(material) {
     const p = properties(material);
     return `Плотность ${p.density.toFixed(1)} · вязкость ${Math.round(p.viscosity * 100)}% · липкость ${Math.round(p.adhesion * 100)}% · устойчивость ${Math.round(p.stability * 100)}%`;

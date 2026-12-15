@@ -14,6 +14,21 @@ dialog{width:min(690px,94vw);max-height:86dvh;color:inherit;border:1px solid #98
 .physical-card{border:1px solid #574365;padding:10px;border-radius:6px;color:#dacbe3;font-size:13px}.physical-card summary{cursor:pointer;color:#f4d0a4}.property-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding-top:12px}.log button{margin:8px 0}.log details{margin-top:7px}
 
 .reagent-icon{position:static;inset:auto;z-index:auto;width:23px;height:23px;vertical-align:middle;margin-right:6px;image-rendering:pixelated}
+#world { touch-action:none; }
+.camera-controls { position:absolute; right:clamp(14px,4vw,50px); top:50%; display:flex; gap:4px; }
+.camera-controls button { min-width:35px; min-height:36px; padding:4px 7px; color:#f5ddb6; border-color:#916b49; background:#271d25e8; }
+.game:has(#panel[open]) .camera-controls { visibility:hidden; }
+
+@media (max-width:600px), (pointer:coarse) {
+  .game { --terrain-dock-space: 112px; }
+  :is(#world,#world-fx) { height:calc(100% - var(--terrain-dock-space)); }
+}
+@media (max-width:470px) {
+  .game { --terrain-dock-space: 156px; }
+}
+@media (max-height:510px) and (orientation:landscape) and (pointer:coarse) {
+  .game { --terrain-dock-space: 94px; }
+}
 
 
 
@@ -93,7 +108,9 @@ dialog{width:min(690px,94vw);max-height:86dvh;color:inherit;border:1px solid #98
 .brew-setting legend { margin-bottom:5px; color:#e4ba89; font-size:13px; }
 .brew-service { display:flex; flex-wrap:wrap; gap:6px; padding:2px; }
 .brew-workspace > :is(h3,p,.physical-card) { margin:5px 0; }
-.brew-result { color:#ffe0aa; font-size:13px; line-height:1.2; max-height:2.5em; overflow:auto; }
+.brew-result { display:flex; align-items:center; gap:10px; color:#ffe0aa; font-size:13px; line-height:1.2; }
+.brew-result span { max-height:2.5em; overflow:auto; flex:1; }
+.brew-result button { max-width:48%; padding:5px 9px; font-size:14px; }
 @media (max-width:760px) {
   #panel.brew-in-world { height:49dvh; }
   .brew-in-world .panel-header > div { display:block; }
@@ -114,4 +131,77 @@ dialog{width:min(690px,94vw);max-height:86dvh;color:inherit;border:1px solid #98
   .brew-in-world .panel-header { padding-block:2px; }
   .brew-tabs button { min-height:31px; }
   .brew-scene-note { font-size:12px; }
+}
+/* The brass controls are shared by the HUD, workbench and other game screens. */
+#world-fx { pointer-events:none; z-index:-1; }
+.status { flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.status button,.equipment button,.touch-controls button {
+  background:linear-gradient(180deg,#493226,#251a20);
+  border:1px solid #95704a; border-bottom:3px solid #4d3227;
+  border-radius:3px; color:#ffe6c4;
+}
+.status button { min-height:40px; }
+#pause { width:43px; font-size:17px; font-weight:800; }
+.objective,.notice,.context,.boss {
+  background:#251b20ee; border-color:#936d48; border-radius:3px; color:#f9e3c8;
+}
+#save-status {
+  position:absolute; top:22%; left:50%; transform:translateX(-50%); z-index:2;
+  background:#391d23; border:1px solid #eead6b; color:#ffeaca;
+  max-width:min(90vw,540px); padding:8px 12px; font-size:14px; pointer-events:none;
+}
+#immortal-status {
+  position:absolute; top:15px; left:50%; transform:translateX(-50%);
+  color:#d5ffe8; background:#15332d; border:1px solid #5eae95;
+  padding:4px 8px; border-radius:3px; font-size:13px;
+}
+#panel:not(.brew-in-world) {
+  width:min(820px,94vw); max-height:86dvh; border:1px solid #aa7a4c;
+  border-top:4px solid #d5a361; border-radius:5px;
+  color:#f6e1ca; background:radial-gradient(ellipse at 30% 0%,#432d28,#21171c 70%);
+}
+#panel:not(.brew-in-world)::backdrop { background:#151013b8; }
+#panel:not(.brew-in-world) .panel-header {
+  position:sticky; top:0; z-index:1; background:#2b1f22; border-color:#8e6443;
+}
+#panel:not(.brew-in-world) .panel-body { gap:13px; overflow-wrap:anywhere; }
+#panel:not(.brew-in-world) .panel-body p { color:#e7ceb5; }
+#panel:not(.brew-in-world) button {
+  min-height:42px; border:1px solid #9a764f; border-bottom:3px solid #573b2c;
+  border-radius:3px; background:#3a2926; color:#f9dfbe;
+}
+#panel:not(.brew-in-world) button:is(.selected,.primary) {
+  background:#e7b779; color:#271b1e; font-weight:700;
+}
+#panel:not(.brew-in-world) button:hover:enabled { border-color:#f5bc78; }
+#panel:not(.brew-in-world) .menu-back { justify-self:start; }
+#panel:not(.brew-in-world) .readout { background:#382826; border-color:#bb8b55; }
+#panel:not(.brew-in-world) .charm,#panel:not(.brew-in-world) .physical-card,
+#panel:not(.brew-in-world) .log li,.quest-sheet {
+  background:#302327; border:1px solid #765338; border-radius:3px; padding:11px 13px;
+}
+#panel:not(.brew-in-world) .log { padding:0; list-style:none; }
+#panel:not(.brew-in-world) .log small { color:#d7b99d; }
+#panel[data-screen="pause"] { width:min(550px,94vw); }
+.screen-actions,.inventory-grid,.chapter-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px;
+}
+.chapter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.chapter-card .level-list { display:grid; align-items:stretch; }
+.chapter-card .level-list button { width:100%; text-align:left; }
+.chapter-card .level-list button small { color:inherit; opacity:.87; }
+.inventory-grid button { display:flex; text-align:left; align-items:center; gap:8px; }
+.inventory-grid button .reagent-icon,.quest-reward .reagent-icon { width:31px;height:31px;flex:none; }
+.quest-sheet { display:grid; gap:10px; }
+.quest-reward { display:flex; align-items:center; }
+.menu-settings label { color:#f3dcc3; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.menu-settings input { grid-column:1/-1; grid-row:2; width:100%; accent-color:#e3ae72; }
+.menu-settings output { grid-column:2; grid-row:1; font-size:12px; color:#e7bc87; }
+@media (max-width:560px) {
+  .chapter-grid { grid-template-columns:1fr; }
+  #panel:not(.brew-in-world) .panel-header { padding:10px 12px; }
+  #panel:not(.brew-in-world) .panel-body { padding:12px; }
+  .status { max-width:52%; gap:4px; }
+  .status button { min-height:37px; padding:4px 7px; }
+  #immortal-status { top:auto; bottom:25%; }
 }

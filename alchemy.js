@@ -63,6 +63,9 @@
     if (pair('water', 'ember') && heat === 1 && time === 0) {
       return { id: 'fire', material: base.fire, danger: false };
     }
+    if (pair('water','crystal') && heat===0 && time===1) {
+      return {id:'charm-light',material:base['charm-light'],danger:false};
+    }
     if ((pair('iron', 'crystal') || pair('crystal', 'iron')) && heat === 2 && time === 0) {
       return { id: 'alloy', material: base.alloy, danger: false };
     }

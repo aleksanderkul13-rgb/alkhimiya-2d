@@ -46,7 +46,7 @@
     wisp: { name: 'Северный огонёк', shape: 'orb', color: '#8af6f7', hp: 5, size: 9, speed: 30, attack: 'bolt', book: 'beam', drop: 'crystal' },
     spitter: { name: 'Болотный плевун', shape: 'spitter', color: '#a6d378', hp: 6, size: 12, speed: 19, attack: 'spit', book: 'venom', drop: 'resin' },
     raptor: { name: 'Лианный прыгун', shape: 'runner', color: '#f0ce72', hp: 7, size: 12, speed: 55, attack: 'pounce', book: 'split', drop: 'spores' },
-    bloom: { name: 'Укусистый цветок', shape: 'plant', color: '#f98c9e', hp: 8, size: 14, speed: 0, attack: 'burst', book: 'heal', drop: 'fungus' },
+    bloom: { name: 'Укусистый цветок', shape: 'plant', color: '#f98c9e', hp: 8, size: 14, speed: 11, attack: 'burst', book: 'heal', drop: 'fungus' },
     comet: { name: 'Кометный скат', color: '#e9c2ff', hp: 6, size: 13, speed: 58, attack: 'dive', book: 'beam', drop: 'crystal' },
     arachnid: { name: 'Астральный паук', color: '#c191ff', hp: 8, size: 15, speed: 52, attack: 'pounce', climb: true, book: 'light', drop: 'salt' },
     burrow: { name: 'Угольный крот', color: '#d8a779', hp: 9, size: 15, speed: 48, attack: 'ambush', climb: true, book: 'leap', drop: 'coal' },
@@ -75,17 +75,78 @@
     ambush: { reach: 125, prepare: .58, rest: 1.35, velocity: 188, length: .62, vault: true },
     flame: { reach: 150, prepare: .75, rest: 1.4, shot: 'fire' },
   };
+  const flyingKinds=new Set(['comet','angler','nova','leviathan']);
+  const flies=actor=>actor.shape==='wing'||actor.shape==='orb'||flyingKinds.has(actor.id);
 
   function groundAt(area, x) {
-    return area.platforms.find(block => block.h >= 65 && x >= block.x && x < block.x + block.w)?.y ?? 272;
+    return area.platforms.find(block => !block.solidRock && (block.grade || block.h >= 65) && x >= block.x && x < block.x + block.w)?.y ?? 272;
+  }
+
+  function inside(items, x, top, bottom=top, margin=0) {
+    return items?.some(item=>x+margin>item.x && x-margin<item.x+item.w && top<item.y+item.h && bottom>item.y) ?? false;
+  }
+
+  function ceilingAt(area, x, top, next, margin=0) {
+    let height=null;
+    for (const block of area.rock || []) {
+      const lower = block.y + block.h;
+      if (x + margin > block.x && x - margin < block.x + block.w && top >= lower && next < lower) height=Math.max(height??lower,lower);
+    }
+    return height;
+  }
+  function clearPath(area,x,y,targetX,targetY) {
+    const steps=Math.ceil(Math.hypot(targetX-x,targetY-y));
+    for(let i=1;i<steps;i++) {
+      const px=x+(targetX-x)*i/steps, py=y+(targetY-y)*i/steps;
+      if(inside(area.rock,px,py)||groundAt(area,px)<py)return false;
+    }
+    return true;
+  }
+  function clampActor(area,actor,x) {
+    const min=actor.boss?actor.min:actor.size;
+    const max=actor.boss?actor.max:area.width-actor.size;
+    return Math.max(min,Math.min(max,x));
+  }
+
+  function collidePlayer(area, actors, player, previous, onContact, canStand = () => true) {
+    const bodyWidth=7, bodyHeight=23;
+    for (const actor of actors) {
+      if (!actor.hp) continue;
+      const half=Math.max(8,actor.size*.66);
+      const top=actor.y-actor.size*(actor.boss?1.64:1.55);
+      if (player.y<top-.25 || player.y-bodyHeight>=actor.y-2 || Math.abs(player.x-actor.x)>half+bodyWidth+.15) continue;
+      onContact(actor);
+      if (previous.y<=top+.5 && player.y>=previous.y) {
+        player.y=top;
+        if (player.vy>0) player.vy=-65;
+        player.grounded=false;
+        continue;
+      }
+      const side=Math.sign(previous.x-actor.x) || -(player.direction || 1);
+      const edge=actor.x+side*(half+bodyWidth+.2);
+      if (edge>=13 && edge<=area.width-13 && canStand(edge)) {
+        player.x=edge;
+        if(Math.sign(actor.motion)===side) {
+          const force=actor.rushing?130:Math.min(76,actor.size*3.1);
+          player.shove=side*Math.max(Math.abs(player.shove||0),force);
+        }
+      }
+      else {
+        // Keep the hero on the terrain when a body would push it into a wall.
+        player.x=previous.x;
+        const pushed=player.x-side*(half+bodyWidth+.2);
+        if(pushed>=half && pushed<=area.width-half && !inside(area.rock,pushed,top,actor.y-2,half)) actor.x=pushed;
+      }
+      if (Math.sign(player.vx)===-side) player.vx=0;
+    }
   }
 
   function create(area, defeated, callbacks) {
     const actors = area.encounters.filter(item => !defeated[item.key] && !(enemies[item.id].boss && defeated[item.id])).map(item => {
-      const { id, x, min, max, y, key, guard } = item;
+      const { id, x, min, max, y, key, guard, attack } = item;
       const details = enemies[id];
       const hp = Math.ceil(details.hp * area.difficulty);
-      return { ...details, id, key, guard, x, home: x, y: y ?? groundAt(area, x), min, max, hp, maxHp: hp,
+      return { ...details, attack:attack ?? details.attack, id, key, guard, x, home: x, y: y ?? groundAt(area, x), min, max, hp, maxHp: hp,
         dir: -1, timer: 0, next: .5, burn: 0, burnTick: 0, cold: 0, toxin: 0, toxinTick: 0, stun: 0, reveal: 0, flash: 0, vy: 0, grounded: true,
       };
     });
@@ -93,35 +154,39 @@
 
     function damage(actor, amount) {
       if (actor.hp <= 0) return;
-      actor.hp = Math.max(0, actor.hp - amount);
+      actor.hp = Math.max(0, actor.hp - amount * (callbacks.damageScale?.(actor) ?? 1));
       actor.flash = .16;
       if (!actor.hp) callbacks.defeat(actor);
     }
 
     function hit(actor, amount, effects, contact) {
       if (!actor.hp) return;
-      const { from, bounced = false } = contact;
+      const { from, bounced = false, dose=1 } = contact;
       const blockedFromFront = Math.sign(from - actor.x) === actor.dir || actor.id === 'guardian' || actor.id === 'frostling';
-      if (actor.plate === 'ricochet' && bounced) actor.plate = '';
+      if (actor.plate === 'ricochet' && bounced) {
+        actor.plate = '';
+        callbacks.cue?.(actor,'armor-break');
+      }
       for (const effect of new Set(effects)) {
         if (actor.plate && actor.plate === effect && effect !== 'ricochet') {
           actor.plate = '';
+          callbacks.cue?.(actor,'armor-break');
           callbacks.signal(actor, effect === 'fire' ? 'Ледяная броня растаяла' : 'Панцирь треснул');
         }
         if (effect === 'fire') {
           if (!actor.burn) actor.burnTick = .4;
-          actor.burn = 3;
+          actor.burn = Math.max(actor.burn,3*dose);
         }
-        if (effect === 'frost') actor.cold = 3.2;
-        if (effect === 'light' || effect === 'beam') actor.reveal = 5;
-        if (effect === 'shock') actor.stun = .75;
-        if (effect === 'heal') actor.hp = Math.min(actor.maxHp,actor.hp+1);
-        if (effect === 'acid') { actor.plate = ''; actor.toxin = 2; actor.toxinTick = .6; }
-        if (effect === 'sticky') { actor.cold = 4; actor.stun = .35; }
-        if (effect === 'gravity') { actor.vy = -145; actor.grounded = false; actor.stun = .3; }
+        if (effect === 'frost') actor.cold = Math.max(actor.cold,3.2*dose);
+        if (effect === 'light' || effect === 'beam') actor.reveal = Math.max(actor.reveal,5*dose);
+        if (effect === 'shock') actor.stun = Math.max(actor.stun,.75*dose);
+        if (effect === 'heal') actor.hp = Math.min(actor.maxHp,actor.hp+dose);
+        if (effect === 'acid') { actor.plate = ''; if(!actor.toxin)actor.toxinTick=.6; actor.toxin=Math.max(actor.toxin,2*dose); }
+        if (effect === 'sticky') { actor.sticky = Math.max(actor.sticky||0,2.8*dose); actor.stun = Math.max(actor.stun,.33*dose); }
+        if (effect === 'gravity') { actor.vy = -145*dose; actor.grounded = false; actor.stun = Math.max(actor.stun,.3*dose); }
         if (effect === 'venom') {
           if (!actor.toxin) actor.toxinTick = .75;
-          actor.toxin = 4;
+          actor.toxin = Math.max(actor.toxin,4*dose);
         }
       }
       if (actor.plate && blockedFromFront || actor.veil && !actor.reveal) amount *= .5;
@@ -134,27 +199,50 @@
 
     function ranged(actor, effect, direction, targetY) {
       const y = actor.y - actor.size;
-      missiles.push({ x: actor.x + direction * actor.size, y, vx: direction * (effect === 'frost' ? 128 : 105), vy: Math.max(-65, Math.min(42, (targetY - y) * 1.05)), life: 1.65, effect });
+      missiles.push({ x: actor.x + direction * actor.size, y, vx: direction * (effect === 'frost' ? 128 : 105), vy: Math.max(-65, Math.min(42, (targetY - y) * 1.05)), life: 1.65, effect, source:actor });
     }
 
     function move(actor, speed, targetY, dt) {
-      const x = Math.max(actor.min, Math.min(actor.max, actor.x + speed * dt));
-      const isFlying = ['wing', 'orb'].includes(actor.shape) || ['comet', 'angler', 'nova', 'leviathan'].includes(actor.id);
-      if (isFlying) {
-        actor.x = x;
-        const height = Math.min(groundAt(area, x) - 7, targetY - (actor.rushing ? 0 : 13));
-        actor.y += (Math.max(108, height) - actor.y) * dt * 3.2;
+      const direction=Math.sign(speed);
+      const x=clampActor(area,actor,actor.x+speed*dt);
+      const radius=actor.size*.4;
+      const pass=(px,y)=>!inside(area.rock,px,y-actor.size,y-2,radius) && (callbacks.canEnter?.(actor,px,y)??true);
+      if (flies(actor)) {
+        const ahead=actor.x+direction*22;
+        const blocking=area.rock?.find(part=>inside([part],ahead,actor.y-actor.size,actor.y-2,radius));
+        if (pass(x,actor.y))actor.x=x;
+        const height = Math.min(groundAt(area, actor.x) - 7, targetY - (actor.rushing ? 0 : 13));
+        let target=Math.max(42,height);
+        if(blocking) {
+          const under=blocking.y+blocking.h+actor.size+5;
+          target=under<groundAt(area,ahead)-5?under:blocking.y-6;
+        }
+        const proposed = actor.y + (target-actor.y) * dt * 3.2;
+        if (pass(actor.x,proposed)) actor.y=proposed;
         return;
       }
       const terrain = groundAt(area, x);
-      const needClimb = targetY < actor.y - 22 || terrain < actor.y - 21;
-      if (actor.grounded && (actor.climb && needClimb && Math.abs(speed) > 2 || actor.rushing?.vault || actor.rushing === attacks.pounce)) {
-        actor.vy = -260;
+      const rise=actor.y-groundAt(area,actor.x+direction*19);
+      const ledge=targetY<actor.y-20&&direction&&area.platforms.some(part=>
+        !part.grade&&part.y<actor.y-17&&part.y>=actor.y-77&&
+        Math.max(part.x,actor.x-7)<=actor.x+Math.max(0,direction*96)+9&&
+        part.x+part.w>=actor.x+Math.min(0,direction*96)-9);
+      const gradeJump=direction&&rise>19&&(!actor.boss||actor.climb||actor.rushing);
+      const stuckJump=actor.stuck>.28&&targetY<actor.y-12&&!actor.boss;
+      if (actor.grounded && (!actor.gummed||actor.stuck>.8) &&
+          (gradeJump || ledge && (actor.climb||!actor.boss) || stuckJump || actor.rushing?.vault || actor.rushing===attacks.pounce)) {
+        actor.vy=actor.climb?-295:-259;
         actor.grounded = false;
       }
-      if (actor.y <= terrain + 24) actor.x = x;
+      const jammed=direction&&callbacks.bump?.(actor,x,direction);
+      if (direction&&actor.y<=terrain+24&&pass(x,actor.y)&&!jammed) {
+        actor.stuck=0;actor.x=x;
+      } else if(direction)actor.stuck=(actor.stuck||0)+dt;
+      if(jammed&&actor.grounded&&actor.stuck>.35&&!actor.boss){actor.vy=-250;actor.grounded=false;}
       actor.vy += 460 * dt;
-      const next = actor.y + actor.vy * dt;
+      let next = actor.y + actor.vy * dt;
+      const ceiling=ceilingAt(area,actor.x,actor.y-actor.size,next-actor.size,actor.size*.4);
+      if (ceiling!==null) { next=ceiling+actor.size;actor.vy=0; }
       let surface = area.platforms.find(part => actor.x >= part.x && actor.x < part.x + part.w && next >= part.y && actor.y <= part.y);
       const materialFloor = callbacks.surface?.(actor.x, actor.y, next);
       if(materialFloor != null && (!surface || materialFloor<surface.y))surface={y:materialFloor};
@@ -166,6 +254,7 @@
 
     function tickActor(actor, player, dt, elapsed) {
       for (const key of ['cold', 'stun', 'reveal', 'flash']) actor[key] = Math.max(0, actor[key] - dt);
+      actor.sticky=Math.max(0,(actor.sticky||0)-dt);
       for (const [effect, tick, rate] of [['burn', 'burnTick', .6], ['toxin', 'toxinTick', .85]]) {
         if (!actor[effect]) continue;
         actor[effect] = Math.max(0, actor[effect] - dt);
@@ -175,12 +264,17 @@
           damage(actor, effect === 'burn' ? .72 : .5);
         }
       }
-      if (!actor.hp || actor.stun) return;
+      if (!actor.hp || Math.abs(actor.x-player.x)>=730) return;
+      if(actor.stun){if(!flies(actor))move(actor,0,actor.y,dt);return;}
       const distance = player.x - actor.x;
       const dir = Math.sign(distance) || actor.dir;
-      const speed = (actor.cold ? .52 : 1) * Math.min(1.48, 1 + (area.difficulty - 1) * .28);
+      const traction=callbacks.traction?.(actor);
+      actor.gummed=Boolean(traction?.glue>.56||actor.sticky);
+      const speed = (actor.cold ? .52 : 1) * (actor.sticky ? .56 : 1) * (traction?.speed??1) * Math.min(1.48,1+(area.difficulty-1)*.28);
       const reactionTime = dt * (actor.cold ? .66 : 1) * Math.min(1.4, 1 + (area.difficulty - 1) * .22);
-      const active = player.x > actor.min - 112 && player.x < actor.max + 105;
+      if(Math.abs(distance)<255&&Math.abs(player.y-actor.y)<190)actor.alert=7;
+      else actor.alert=Math.max(0,(actor.alert||0)-dt);
+      const active=actor.boss ? player.x>actor.min-112&&player.x<actor.max+105 : actor.alert>0;
       const targetY = active ? player.y : groundAt(area, actor.home) + Math.sin(elapsed * 3 + actor.home) * 7;
 
       if (actor.rushing) {
@@ -196,6 +290,7 @@
         actor.timer -= reactionTime;
         if (actor.timer > 0) return;
         const action = actor.preparing;
+        callbacks.cue?.(actor,'attack');
         actor.preparing = null;
         actor.next = action.rest;
         if (action.velocity) {
@@ -206,7 +301,8 @@
           ranged(actor, action.shot, actor.dir, player.y - 13);
           if (action === attacks.burst) ranged(actor, action.shot, -actor.dir, player.y - 13);
         }
-        if ((action.radius || action === attacks.bite) && Math.abs(distance) < (action.radius ?? action.reach) && Math.abs(player.y - actor.y) < 24) {
+        if ((action.radius || action === attacks.bite) && Math.abs(distance) < (action.radius ?? action.reach) && Math.abs(player.y - actor.y) < 24 &&
+            clearPath(area,actor.x,actor.y-actor.size,player.x,player.y-12)) {
           callbacks.hurt('impact');
         }
         return;
@@ -217,30 +313,46 @@
       const action = attacks[raging ? actor.phase : actor.attack];
       if (active && actor.next <= 0 && Math.abs(distance) < action.reach && Math.abs(player.y - actor.y) < (actor.boss ? 70 : 47)) {
         actor.preparing = action;
+        callbacks.cue?.(actor,'warn');
         actor.timer = action.prepare;
-        if (actor.id !== 'smith') actor.dir = dir;
+        actor.dir = dir;
       } else if (active && !actor.boss && action.shot && !action.radius && Math.abs(distance) < 52 && Math.abs(targetY - actor.y) < 34) {
         actor.dir = dir;
         move(actor, -dir * actor.speed * speed * .74, targetY, dt);
       } else if (active && (Math.abs(distance) > Math.min(32, action.reach * .60) || Math.abs(targetY - actor.y) > 29)) {
-        if (actor.id !== 'smith') actor.dir = dir;
+        actor.dir = dir;
         move(actor, dir * actor.speed * speed, targetY, dt);
-      } else if (!active && !actor.boss && Math.abs(actor.x - actor.home) > 7) {
-        actor.dir = Math.sign(actor.home - actor.x);
-        move(actor, actor.dir * actor.speed * .48, targetY, dt);
+      } else if (!active && !actor.boss) {
+        const target=actor.patrolDirection===-1?actor.min:actor.max;
+        if(Math.abs(target-actor.x)<6||actor.stuck>.8)actor.patrolDirection=(actor.patrolDirection===-1?1:-1);
+        actor.dir=Math.sign((actor.patrolDirection===-1?actor.min:actor.max)-actor.x)||actor.dir;
+        move(actor,actor.dir*actor.speed*speed*.43,targetY,dt);
       } else move(actor, 0, targetY, dt);
     }
 
     function tick(player, dt, elapsed) {
-      for (const actor of actors) if (actor.hp && (Math.abs(actor.x - player.x) < 730 || actor.burn || actor.toxin)) tickActor(actor, player, dt, elapsed);
+      for (const actor of actors) {
+        actor.motion=0;
+        if(!actor.hp)continue;
+        const before=actor.x;
+        tickActor(actor,player,dt,elapsed);
+        actor.motion=actor.x-before;
+        if(actor.hp&&Math.abs(actor.x-player.x)<730)callbacks.move?.(actor,dt);
+      }
       for (let i = missiles.length - 1; i >= 0; i--) {
         const shot = missiles[i];
         shot.life -= dt;
+        const previousY=shot.y;
         shot.x += shot.vx * dt;
         shot.y += shot.vy * dt;
+        const terrain=area.platforms.find(part=>shot.x>=part.x&&shot.x<part.x+part.w&&previousY<=part.y&&shot.y>=part.y);
+        const blocked=terrain||inside(area.rock,shot.x,shot.y);
         const contact = Math.abs(player.x - shot.x) < 9 && Math.abs(player.y - 12 - shot.y) < 11;
-        if (contact) callbacks.hurt(shot.effect);
-        if (contact || shot.life <= 0) missiles.splice(i, 1);
+        if (contact&&!blocked) callbacks.hurt(shot.effect);
+        if (contact||shot.life<=0||blocked) {
+          if(shot.effect==='fire')callbacks.ignite?.(shot.x,terrain?.y??shot.y,shot.source);
+          missiles.splice(i,1);
+        }
       }
     }
 
@@ -248,5 +360,5 @@
   }
 
   const areas = { cave, ice, jungle };
-  globalThis.Adventure = { areas, enemies, create, groundAt };
+  globalThis.Adventure = { areas, enemies, create, groundAt, clearPath, collidePlayer, inside, ceilingAt, clampActor };
 })();

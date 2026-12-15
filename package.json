@@ -2,7 +2,9 @@
   "name": "tigel-glubin",
   "private": true,
   "scripts": {
-    "check": "node --check alchemy.js && node --check deep-alchemy.js && node --check material-world.js && node --check alchemy-fx.js && node --check game.js && node --check adventure.js && node --check campaign.js && node --check reagent-icons.js && node --check scenery.js && node --check music.js",
-    "test": "node test-alchemy.cjs && node test-game.cjs"
+    "check": "node --check alchemy.js && node --check deep-alchemy.js && node --check material-world.js && node --check hydraulics.js && node --check fracture.js && node --check alchemy-fx.js && node --check campaign-save.js && node --check game.js && node --check adventure.js && node --check campaign.js && node --check reagent-icons.js && node --check scenery.js && node --check music.js && node --check world-objects.js && node --check game-audio.js && node --check pixi-effects.js && node build-levels.cjs --check && node --check route-quests.js && node --check cave-view.js && node --check expedition.js && node --check test-browser.cjs",
+    "test": "node test-levels.cjs && node test-alchemy.cjs && node test-game.cjs && node test-audio.cjs",
+    "test:browser": "node test-browser.cjs",
+    "levels": "node build-levels.cjs"
   }
 }
