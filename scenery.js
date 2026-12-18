@@ -447,6 +447,12 @@
         rect(4,4+reach,4,10-reach,'#bd743c');rect(6,2+reach,4,4,'#ffbf81');
       }
       ctx.restore();
+      if(player.aim){
+        const {x,y}=player.aim;
+        ctx.strokeStyle='#ffdc93';ctx.lineWidth=1;
+        ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();
+        rect(x-1,y-1,2,2,'#fff2bb');
+      }
       if(player.toolRest>0) {
         const a=player.toolRest/.24;
         const x=player.digX,y=player.digY;
@@ -627,7 +633,7 @@
       }
     }
 
-    return ({ player, camera, viewportWidth=canvas.width, elapsed: t, particles, field, projectiles, barrier, actors, missiles, exitOpen, trapPoses, moving, plates, tether, missionNpc, missionItems, missionBridges, missionEffects, brewing }) => {
+    return ({ player, camera, viewportWidth=canvas.width, elapsed: t, particles, field, projectiles, barrier, actors, missiles, exitOpen, trapPoses, moving, plates, tether, anchor, missionNpc, missionItems, missionBridges, missionEffects, brewing }) => {
       const w = viewportWidth;
       ctx.imageSmoothingEnabled = false;
       rect(0, 0, w, 360, area.tint[3]);
@@ -770,11 +776,14 @@
         rect(plate.x-10,plate.y-(active?3:6),20,2,active?'#9ae0b0':'#eab880');
       }
       for(const prop of moving || []) if(inFrame(prop.x)){
-        for(const [a,b] of prop.ropes||[]) {
+        for(const [a,b,length] of prop.ropes||[]) {
           ctx.strokeStyle='#926351';ctx.lineWidth=2;
-          ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+          const slack=Math.max(0,length-Math.hypot(a.x-b.x,a.y-b.y));
+          const bend=Math.sign(a.x-prop.x)*Math.sqrt(slack*length*.36);
+          ctx.beginPath();ctx.moveTo(a.x,a.y);
+          ctx.quadraticCurveTo((a.x+b.x)/2+bend,(a.y+b.y)/2,b.x,b.y);ctx.stroke();
           rect(a.x-4,a.y-3,8,5,'#ce9e71');rect(a.x-2,a.y-1,4,2,'#62434b');
-          for(let n=1;n<9;n++)rect(a.x+(b.x-a.x)*n/9-1,a.y+(b.y-a.y)*n/9,3,2,'#e1b478');
+          for(let n=1;n<9;n++)rect(a.x+(b.x-a.x)*n/9+2*bend*n*(9-n)/81-1,a.y+(b.y-a.y)*n/9,3,2,'#e1b478');
         }
         ctx.save();ctx.translate(prop.x,prop.y);ctx.rotate(prop.angle);
         if(prop.kind==='slab') {
@@ -794,7 +803,7 @@
           rect(-16,-11,32,3,'#b3a08d');rect(-12,-7,8,2,'#bc7f5a');
           rect(-11,7,6,6,'#392c3a');rect(5,7,6,6,'#392c3a');
         } else if(prop.kind==='float') {
-          rect(-18,-10,36,4,'#583b39');
+          rect(-18,-11,36,22,'#583b39');
           for(let n=-18;n<18;n+=9) {
             rect(n,-8,8,16,'#a46743');rect(n+1,-6,2,11,'#c99258');
             rect(n,-10,8,2,'#f3c083');rect(n,6,8,3,'#36213a');
@@ -809,6 +818,7 @@
           rect(-7,4,10,2,'#494353');
         } else {
           const half=12;
+          rect(-12.5,-11,25,22,'#563c35');
           rect(-half,-9,half*2,18,'#7a523c');
           rect(-half,-9,half*2,3,'#b68353');rect(-half,7,half*2,3,'#4c3437');
           rect(-half+3,-8,2,16,'#a4a0a9');rect(half-5,-8,2,16,'#a4a0a9');
@@ -816,11 +826,18 @@
         }
         ctx.restore();
       }
+      if(anchor){
+        ctx.strokeStyle='#ffdd98';ctx.lineWidth=1;
+        ctx.beginPath();ctx.arc(anchor.x,anchor.y,3,0,Math.PI*2);ctx.stroke();
+      }
       if(tether){
         const slack=Math.max(0,tether.length-Math.hypot(player.x-tether.x,player.y-15-tether.y));
         ctx.beginPath();ctx.moveTo(player.x,player.y-15);
-        ctx.quadraticCurveTo((player.x+tether.x)/2,(player.y-15+tether.y)/2+slack*.8,tether.x,tether.y);
-        ctx.strokeStyle='#e7bb83';ctx.lineWidth=1.5;ctx.stroke();
+        if(tether.blocked){
+          const {x,y}=tether.blocked;
+          ctx.lineTo(x,y);rect(x-2,y-2,4,4,'#ff8150');
+        }else ctx.quadraticCurveTo((player.x+tether.x)/2,(player.y-15+tether.y)/2+slack*.8,tether.x,tether.y);
+        ctx.strokeStyle=tether.blocked?'#ff8b67':'#e7bb83';ctx.lineWidth=1.5;ctx.stroke();
       }
       for(const pose of trapPoses || []) if(inFrame(pose.x) || inFrame(pose.origin)) {
         const {type,x,y,w,h,origin,floor}=pose;

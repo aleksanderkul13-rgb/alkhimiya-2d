@@ -59,9 +59,9 @@
       const phase=reduced ? .5 : .5+.5*Math.sin(t*3-index*.31);
       ctx.globalAlpha=.28+phase*.40;
       ctx.fillStyle=color[cell.ghost] || sample.color;
-      ctx.fillRect(x,y,5,5);
+      ctx.fillRect(x,y,MaterialWorld.SIZE,MaterialWorld.SIZE);
       ctx.fillStyle='#fff5dc';
-      ctx.fillRect(x+1,y+1,3,1);
+      ctx.fillRect(x+1,y+1,MaterialWorld.SIZE-1,1);
     }
     ctx.restore();
   }

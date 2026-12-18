@@ -56,9 +56,9 @@ test('Every application mode consumes exactly one portion; weapons and armor acc
   }
   assert.equal(g.state.armorCoating.id,'fire');assert.equal(g.state.armor,'');assert.equal(g.state.coating,'fire');
 });
-test('Samples consume six world particles and can be used in a new recipe',()=>{
+test('Samples consume one dose of world particles and can be used in a new recipe',()=>{
   g.player.x=235;g.player.y=272;const before=g.physics.mass;g.collectSample();
-  const id=Object.keys(g.state.created).find(id=>id.startsWith('sample-'));assert.ok(id);assert.equal(g.physics.mass,before-6);
+  const id=Object.keys(g.state.created).find(id=>id.startsWith('sample-'));assert.ok(id);assert.equal(g.physics.mass,before-24);
   g.give('water',1);g.loadRecipe([id,'water'],0,0);g.brew();assert.equal(g.state.inventory[id],0);
 });
 test('Laboratory is isolated even when saving and resets without refilling campaign',()=>{
@@ -752,7 +752,9 @@ test('Excavation updates actors, stone, water and saved terrain. The pause actio
   g.handle('KeyS');g.handle('KeyG');
   for(let n=1;n<=60;n++)g.tick(n*1000/60);
   g.keys.clear();
-  assert.equal(g.player.y,342);
+  assert.equal(s.Adventure.groundAt(g.area,420),342);
+  assert.ok(g.player.grounded&&g.player.y>300&&g.player.y<342);
+  assert.equal(g.player.y,g.physics.sandSurface(g.player.x,294,342,5));
   assert.equal(g.area.strata.contains(420,300),false);
   assert.equal(g.area.strata.contains(420,344),true);
   assert.equal(g.physics.put('water',420,294),true);
@@ -774,6 +776,33 @@ test('Excavation updates actors, stone, water and saved terrain. The pause actio
   assert.equal(s.Adventure.groundAt(copy.area,420),floor);
   assert.equal(copy.physics.submerged(420,294),false);
 });
+test('Settled sand supports walking, landing and jumping, blocks a dash and releases the player after a slide',()=>{
+  const {game:g,sandbox:s}=boot();
+  g.laboratory();g.enterArea(s.Campaign.size);
+  const w=g.physics,size=s.MaterialWorld.SIZE;
+  let t=0;const frames=n=>{while(n-->0)g.tick(++t*1000/60);};
+  frames(30);
+  standAt(g,{x:619,y:216});g.handle('KeyD');frames(16);
+  const peak=g.player.y;
+  assert.ok(g.player.grounded&&g.player.x>650&&peak<198,'walk onto the laboratory dune');
+  frames(9);g.keys.clear();
+  assert.ok(g.player.grounded&&g.player.y>peak&&g.player.y<216,'follow the descending slope');
+  Object.assign(g.player,{x:657,y:106,grounded:false,vy:295});
+  frames(30);
+  assert.ok(g.player.grounded&&g.player.y===peak,'land on the dune');
+  g.handle('Space');frames(1);g.keys.clear();
+  assert.ok(g.player.vy<0&&g.player.y<peak);
+  standAt(g,{x:46,y:132});
+  for(let x=51;x<108;x+=size)for(let y=108;y<132;y+=size)w.put('sand',x,y,'quartz');
+  g.handle('KeyD');g.handle('ShiftLeft');frames(1);
+  assert.equal(g.player.x,46,'do not dash into a vertical sand face');
+  frames(14);g.keys.clear();
+  assert.ok(g.player.grounded&&g.player.x>65&&g.player.y<=117,'climb out as the grains settle');
+  standAt(g,{x:144,y:132});
+  assert.ok(w.put('sand',144,90,'quartz'));
+  assert.equal(w.surface(144,90,132),null,'a falling grain cannot hold the player in midair');
+  frames(33);assert.equal(g.player.y,132-size);
+});
 test('Creative trial from the entrance: push a crate, dive under it, breach the dam, reset, leave',()=>{
   const {game:g,storage}=boot();
   g.laboratory();g.openDialog('levels');
@@ -781,7 +810,7 @@ test('Creative trial from the entrance: push a crate, dive under it, breach the 
   buttons(g.body).find(b=>b.textContent==='Подземный полигон').handlers.click();
   assert.ok(g.area.experiment);
   let frame=0;const frames=n=>{while(n-->0)g.tick(++frame*1000/60);};
-  const reservoir=()=>[...g.physics.cells.values()].filter(c=>c.type==='water'&&c.x>=29&&c.x<58).length;
+  const reservoir=()=>[...g.physics.cells.values()].filter(c=>c.type==='water'&&c.x>=58&&c.x<116).length;
   const total=()=>[...g.physics.cells.values()].filter(c=>c.id==='water').length;
   const count=total(),initial=reservoir();
   g.handle('KeyD');frames(96);
@@ -891,13 +920,289 @@ test('The same boulder rests on cell ice and sinks when the supporting ice melts
   const a={width:300,chapter:0,platforms:[{x:0,y:222,w:300,h:90}],pools:[],traps:[],gravity:1,
     mechanisms:[{kind:'boulder',x:110,y:90,id:'rock'}]};
   const w=s.MaterialWorld.create(a,s.Alchemy.base),objects=s.WorldObjects.create(a,{});
-  for(let x=78;x<=138;x+=6)for(let y=126;y<222;y+=6)w.put('ice',x,y,'water',-18);
+  for(let x=78;x<=138;x+=6)for(let y=126;y<222;y+=6)w.putBlock('ice',x,y,'water',-18);
   const step=()=>{w.update(1/60);objects.update(1/60,{x:40,y:222},false,()=>{},w);};
   for(let i=0;i<100;i++)step();
   assert.ok(Math.abs(objects.position('rock').y-114)<2);
   for(const c of w.cells.values())c.temperature=21;
   for(let i=0;i<240;i++)step();
   assert.ok(objects.position('rock').y>200);
-  assert.equal(w.mass,176);
+  assert.equal(w.mass,704);
+});
+test('Swimming, diving and strokes in a potion pool and across a water boundary',()=>{
+  const {game:g}=boot();
+  g.laboratory();g.enterArea(21);
+  const w=g.physics;
+  for(const c of w.cells.values())if(c.x>=58&&c.x<116&&c.type==='water'){
+    c.type='liquid';c.id='charm-heal';
+  }
+  standAt(g,{x:219,y:171});g.player.grounded=false;
+  g.handle('KeyS');
+  for(let n=1;n<=10;n++)g.tick(n*1000/60);
+  assert.ok(g.player.swimming&&g.player.vy>0);
+  g.keys.clear();g.handle('Space');g.tick(184);
+  assert.ok(g.player.vy<0);
+  const foot=w.cells.get(Math.floor((g.player.y-4)/3)*484+Math.floor(g.player.x/3));
+  foot.type='water';foot.id='water';g.tick(201);
+  assert.ok(g.player.swimming);
+  assert.equal(w.submerged(640,212),false);
+});
+test('A raft and crate entering the pool cannot carry water packets repeatedly within one frame',()=>{
+  const {sandbox:s}=boot(),a=s.Fracture.laboratory();
+  const w=s.MaterialWorld.create(a,s.Alchemy.base),objects=s.WorldObjects.create(a,{}),mass=w.mass;
+  for(let n=0;n<120;n++){
+    const packets=[...w.cells.values()].filter(c=>c.type==='water').map(c=>[c,c.x,c.y]);
+    w.update(1/60);
+    objects.update(1/60,{x:54,y:132},false,()=>{},w);
+    assert.equal(w.mass,mass);
+    for(const [c,x,y] of packets)assert.ok(Math.max(Math.abs(c.x-x),Math.abs(c.y-y))<=1,'jump on frame '+n);
+  }
+});
+test('Moving loads retain volume on turns and cannot drain distant shores',()=>{
+  const {sandbox:s}=boot();
+  for(const kind of ['boulder','crate','float']){
+    const a={width:420,chapter:0,platforms:[{x:0,y:222,w:420,h:90}],pools:[],traps:[],gravity:1,
+      lakes:[{x:3,y:150,w:414,h:72}],mechanisms:[{kind,x:140,y:90,id:'load'}]};
+    const w=s.MaterialWorld.create(a,s.Alchemy.base),objects=s.WorldObjects.create(a,{}),mass=w.mass;
+    let volume,lastY,furthest=0;
+    for(let t=0;t<465;t++){
+      if(t>=180&&t<360)objects.drive('load',t>=240&&t<300?-1:1);
+      w.update(1/60);
+      objects.update(1/60,{x:40,y:222},false,noop,w);
+      assert.equal(w.mass,mass);
+      if(t<180)continue;
+      const {x,y}=objects.position('load');
+      furthest=Math.max(furthest,x);
+      volume??=w.flow.occupied.size;
+      assert.equal(w.flow.occupied.size,volume,kind+' changed volume');
+      if(lastY!==undefined)assert.ok(Math.abs(lastY-y)<.75,kind+' jumped on frame '+t);
+      lastY=y;
+      // Check both halves of each original shore sample at y=144 and 150.
+      // A partly filled three-pixel surface layer can occupy y=147.
+      for(const col of [4,5,12,13,126,127,134,135]){
+        assert.ok(!w.cells.has(48*140+col)&&w.cells.has(50*140+col),kind+' disturbed a remote bank');
+      }
+    }
+    assert.ok(furthest>245,kind+' did not traverse the tank');
+    for(const i of w.flow.occupied)assert.ok(!w.cells.has(i));
+  }
+});
+test('A tilted crate leaves a level, continuous waterline after the splash fades',()=>{
+  const {sandbox:s}=boot(),a=s.Fracture.laboratory();
+  a.mechanisms=[{kind:'crate',id:'box',x:262,y:151,moored:true}];
+  const w=s.MaterialWorld.create(a,s.Alchemy.base);
+  const objects=s.WorldObjects.create(a,{},noop,{box:{moored:true,x:262,y:139,angle:-.41}});
+  const mass=w.mass;
+  for(let n=0;n<180;n++){
+    if(n===60)w.flow.splash(260,136,190);
+    w.update(1/60);
+    objects.update(1/60,{x:54,y:132},false,noop,w);
+  }
+  assert.equal(w.mass,mass);
+  assert.equal(w.flow.height(260,136,3),0);
+  for(const i of w.flow.occupied)assert.ok(!w.cells.has(i));
+  const ctx=context(), columns=new Map();
+  ctx.getTransform=()=>({a:1});
+  ctx.fillRect=function(x,y,width,height){
+    if(this.fillStyle==='#3496bf'&&x>=174&&x<348&&y<204){
+      assert.ok(!columns.has(x),'gap at x='+x);
+      assert.equal(y+height,204,'water does not reach the bottom at x='+x);
+      columns.set(x,y);
+    }
+  };
+  w.render(ctx,0,500,3);
+  assert.equal(columns.size,174);
+  const line=w.flow.waterline(246,278,123,155);
+  assert.ok(line>135&&line<138);
+  for(const [x,y] of columns)assert.ok(Math.abs(y-line)<.01,'crest at x='+x);
+  assert.equal(w.submerged(200,line-.1),false);
+  assert.equal(w.submerged(200,line+.1),true);
+});
+test('A stationary raft, crate and submerged suspension bridge settle without pumping liquid',()=>{
+  const {sandbox:s}=boot(),a=s.Fracture.laboratory();
+  const w=s.MaterialWorld.create(a,s.Alchemy.base),objects=s.WorldObjects.create(a,{});
+  for(let x=684;x<960;x+=6)for(let y=192;y<288;y+=6)w.putBlock('liquid',x,y,'charm-heal');
+  const mass=w.mass;
+  let still,positions;
+  for(let frame=0;frame<800;frame++){
+    w.update(1/60);
+    objects.update(1/60,{x:54,y:132},false,()=>{},w);
+    if(frame<550)continue;
+    assert.ok(objects.position('pass').y<208,'submerged bridge should lift on slack cables');
+    still??=new Set(w.cells.keys());
+    positions??=['raft','box','pass'].map(id=>[id,objects.position(id).y]);
+    assert.equal(w.mass,mass);
+    for(const i of w.cells.keys())assert.ok(still.has(i),'surface moved on frame '+frame);
+    for(const [id,y] of positions)assert.ok(Math.abs(objects.position(id).y-y)<.05,id);
+  }
+  assert.equal(w.flow.height(465,252,4),0);
+  w.flow.splash(465,252,180);
+  assert.ok(w.flow.height(465,252,4)>0);
+  w.update(1.5);
+  assert.equal(w.flow.height(465,252,6),0);
+});
+test('Audit: swimming under cargo, sampling and spraying at the experimental dam',()=>{
+  const {game:g}=boot();g.laboratory();g.enterArea(21);
+  const w=g.physics;let t=0;
+  const step=()=>g.tick(++t*1000/60);
+  for(let i=0;i<30;i++)step();
+  Object.assign(g.player,{x:262,y:204,grounded:false});
+  g.handle('KeyW');
+  for(let i=0;i<60;i++){
+    step();assert.ok(!g.objects.blocks(g.player.x,g.player.y));
+    assert.ok(g.player.y>g.objects.position('box').y+30);
+  }
+  g.keys.clear();
+  const mass=w.mass;
+  standAt(g,{x:375,y:180});g.player.direction=-1;g.collectSample();
+  assert.equal(w.mass,mass);
+  const before=new Set(w.cells.values());
+  standAt(g,{x:340,y:180});g.player.direction=1;
+  g.give('water',1);g.state.active='water';g.state.mode='Распылить';g.usePotion();
+  assert.equal(w.mass,mass+24);
+  for(const c of w.cells.values())if(!before.has(c))assert.ok(c.x*3<348);
+  const dam=g.area.rock.find(b=>b.x===348);
+  g.area.rock.splice(g.area.rock.indexOf(dam),1);w.updateGeometry(dam,false);
+  standAt(g,{x:375,y:180});g.player.direction=-1;g.collectSample();
+  assert.equal(w.mass,mass);
+});
+test('Audit: rope needs an opening, stops pulling behind a wall and releases at range',()=>{
+  const {sandbox:s}=boot(),wall={x:120,y:60,w:12,h:162};
+  const a={width:300,chapter:0,gravity:1,pools:[],traps:[],zones:[],
+    platforms:[{x:0,y:222,w:300,h:90},wall],mechanisms:[{id:'box',kind:'crate',x:155,y:222}]};
+  const p={x:85,y:222},w=s.MaterialWorld.create(a,s.Alchemy.base),o=s.WorldObjects.create(a,{});
+  const step=()=>o.update(1/60,p,false,noop,w);
+  step();assert.equal(o.hook(p),false);
+  w.updateGeometry(wall,false);o.updateGeometry(wall,false);
+  assert.equal(o.hook(p),'hooked');
+  w.updateGeometry(wall,true);o.updateGeometry(wall,true);step();assert.ok(o.line().blocked);
+  p.x=5;step();assert.ok(!o.line());
+});
+test('Audit: sand supports all cargo until the floor is undermined, conserving every grain',()=>{
+  const {sandbox:s}=boot();
+  for(const kind of ['crate','boulder','float']){
+    const floor={x:0,y:222,w:300,h:90};
+    const a={width:300,chapter:0,gravity:1,pools:[],traps:[],zones:[],platforms:[floor],mechanisms:[{id:'load',kind,x:150,y:92}]};
+    const w=s.MaterialWorld.create(a,s.Alchemy.base),o=s.WorldObjects.create(a,{});
+    w.bind(o);
+    for(let x=6;x<294;x+=3)for(let y=168;y<222;y+=3)w.put('sand',x,y,'quartz');
+    const run=n=>{while(n--){w.update(1/60);o.update(1/60,{x:25,y:222},false,noop,w);}};
+    run(160);
+    assert.ok(o.position('load').y<160);assert.equal(w.mass,1728);
+    for(const i of w.flow.occupied)assert.ok(!w.cells.has(i));
+    w.updateGeometry(floor,false);o.updateGeometry(floor,false);
+    run(22);assert.ok(o.position('load').y>180);assert.equal(w.mass,1728);
+  }
+});
+test('Audit: projectile paths include metal cells and moving boxes',()=>{
+  const {game:g}=boot();g.laboratory();g.enterArea(21);
+  for(let x=90;x<102;x+=3)for(let y=72;y<132;y+=3)g.physics.put('metal',x,y,'iron');
+  g.state.sword=true;g.state.blade='ricochet';g.handle('KeyF');g.give('water',1);
+  g.state.active='water';g.state.mode='Бросить';g.usePotion();
+  for(let i=1;i<=13;i++){
+    g.tick(i*1000/60);
+    assert.ok(g.projectiles.every(p=>p.x<90));
+  }
+  assert.ok(g.projectiles.some(p=>p.kind==='sword'&&p.vx<0));
+  assert.ok(!g.projectiles.some(p=>p.kind==='potion'));
+  g.enterArea(4);
+  for(let i=14;i<=73;i++)g.tick(i*1000/60);
+  standAt(g,{x:1085,y:268});
+  g.fight.actors.forEach(a=>a.hp=0);
+  const shot={x:970,y:254,vx:105,vy:0,life:1.65,effect:'frost',source:g.fight.actors[0]};
+  g.fight.missiles.push(shot);
+  for(let i=74;i<144;i++)g.tick(i*1000/60);
+  assert.ok(shot.x<1033&&!g.fight.missiles.includes(shot));assert.equal(g.player.hp,5);
+});
+test('Audit: crawler climbs a sand lip without bypassing a tall wall',()=>{
+  const {sandbox:s}=boot(),p={x:210,y:222};
+  for(const h of [6,18,120]){
+    const a={width:300,chapter:0,difficulty:1,encounters:[{id:'crawler',key:'test',x:85,min:30,max:260}],
+      platforms:[{x:0,y:222,w:300,h:90,grade:true}],rock:[],pools:[],traps:[],gravity:1,lakes:[],mechanisms:[]};
+    const w=s.MaterialWorld.create(a,s.Alchemy.base);
+    for(let x=129;x<174;x+=3)for(let y=222-h;y<222;y+=3)w.put('sand',x,y,'quartz');
+    let hits=0;
+    const f=s.Adventure.create(a,{}, {hurt(){hits++},signal:noop,defeat:noop,surface:w.surface,
+      canEnter:(actor,x,y)=>!w.wallAt(x,y,actor.size)});
+    for(let i=0;i<300;i++)f.tick(p,1/60,i/60);
+    assert.equal(hits>0,h<120);
+  }
+});
+test('Audit: a jump after crossing is safe, a riderless trip is not credited',()=>{
+  const {sandbox:s}=boot(),p={x:803,y:222,grounded:true},raft={x:810,y:233,kind:'float',id:'raft'};
+  const a=s.Campaign.prepare(19),track={};
+  const api={player:p,save:noop,complete:noop,tell:noop,cues:noop,objects:()=>({props:()=>[raft],isHooked:()=>true})};
+  const create=()=>s.Expedition.create(a,track,api);
+  let mission=create();
+  const step=()=>mission.update(1/60,[]);
+  step();p.grounded=false;raft.x=817;step();p.x=824;p.grounded=true;step();
+  assert.ok(!track.mission.done);
+  raft.x=810;p.x=803;step();raft.x=817;step();
+  assert.ok(track.mission.crossed&&!track.mission.done);
+  p.grounded=false;step();mission=create();
+  raft.x=826;p.x=824;p.grounded=true;step();
+  assert.ok(track.mission.done);
+});
+test('Audit: corrupted maps recover a compatible snapshot, deliberate emptiness stays empty',()=>{
+  const backup=boot().storage.get(saveKey),count=JSON.parse(backup).materials[0].cells.length;
+  for(const bad of [null,'invented',999999,undefined]){
+    const state=JSON.parse(backup),world=state.materials[0];
+    if(bad===null)world.cells=[null];
+    else if(bad===undefined)world.cells=[];
+    else world.cells[0][typeof bad==='string'?2:0]=bad;
+    const copy=boot(state,null,{[saveKey+'-backup']:backup});
+    assert.equal(copy.game.physics.mass,bad===undefined?0:count);
+    assert.equal(copy.storage.has(saveKey+'-damaged'),bad!==undefined);
+  }
+});
+test('Audit: digging chords are order independent and Space is immediate',()=>{
+  for(const dir of ['KeyW','KeyS']){
+    const coords=[];
+    for(const sequence of [[dir,'KeyG'],['KeyG',dir]]){
+      const {game:g}=boot();g.laboratory();g.enterArea(21);
+      g.handle(sequence[0]);g.tick(17);g.handle(sequence[1]);g.tick(34);
+      assert.ok(g.player.aim);g.keys.clear();g.tick(80);
+      coords.push([g.player.digX,g.player.digY]);assert.ok(g.player.vy>=0);
+    }
+    assert.deepEqual(coords[0],coords[1]);assert.equal(coords[0][1],dir==='KeyW'?104:139);
+  }
+  const {game:g}=boot();g.handle('Space');assert.ok(g.player.vy<0);
+});
+test('Audit: landing severity depends on support material and actual immersion',()=>{
+  const {game:g}=boot();g.laboratory();g.enterArea(21);
+  let t=0;
+  for(let i=0;i<90;i++)g.tick(++t*1000/60);
+  for(const [id,hp] of [['rock',4],['box',5],['raft',5],['floor',4]]){
+    const pos=g.objects.position(id)||{x:70},support=g.objects.raftSupport(pos.x,50,300);
+    Object.assign(g.player,{x:pos.x,y:(support?.y??132)-3,vy:430,grounded:false,hurt:0,hp:5,swimming:false});
+    g.tick(++t*1000/60);
+    assert.ok(g.player.grounded);assert.equal(g.player.hp,hp,id);
+  }
+});
+test('Audit: partial sample, lost records and fragments display actual quantities',()=>{
+  const {game:g,elements}=boot();
+  const w=g.physics;
+  for(let x=66;x<78;x+=3)for(let y=258;y<267;y+=3)assert.ok(w.put('water',x,y));
+  const mass=w.mass;g.collectSample();
+  assert.equal(w.mass,mass);assert.match(elements.get('notice').textContent,/50%/);
+  let t=0;
+  for(const [index,field] of [[18,'records'],[9,'fragments']]){
+    g.enterArea(index);
+    const m=g.state.levels[index].mission;
+    m[field]=2;g.player.hp=0;g.tick(++t*17);
+    assert.equal(m[field],0);
+    assert.match(elements.get('notice').textContent,/Потеряно .*2/);
+  }
+});
+test('Audit: restoring the laboratory recomputes immersion with rotated hull masks in place',()=>{
+  const {game:g}=boot();g.laboratory();g.enterArea(21);
+  const w=g.physics;
+  for(let n=0;n<180;n++){
+    w.update(1/60);
+    g.objects.update(1/60,g.player,false,noop,w);
+  }
+  g.enterArea(0);g.enterArea(21);
+  assert.equal(g.physics.mass,w.mass);
+  for(let x=174;x<348;x++)for(let y=126;y<146;y+=.25)assert.equal(g.physics.submerged(x,y),w.submerged(x,y));
 });
 console.log(`${checks} integration groups passed`);

@@ -144,19 +144,52 @@
         if (m.escort && (!Number.isFinite(m.escort.x)||!Number.isFinite(m.escort.hp))) reset(m,'escort',null);
       }
     }
-    for (const [index,world] of Object.entries(state.materials)) {
-      if (!Array.isArray(world?.cells)) {delete state.materials[index]; repaired=true; continue;}
+    // A snapshot is one unit with its terrain and moving bodies. Preserve
+    // intentionally empty maps, reject invalid coordinates and unknown phases.
+    const phases=new Set(['water','liquid','ice','ice-shard','steam','smoke','sand','wood','metal','plant','ash']);
+    function validWorld(world,index){
+      const width=globalThis.LevelLayouts?.['Route_'+String(+index+1).padStart(2,'0')]?.width;
+      if(!width||!Array.isArray(world?.cells)||world.version>7)return false;
+      const pitch=world.version>=7?MaterialWorld.SIZE:6;
+      const cols=Math.ceil(width/pitch),rows=Math.ceil(354/pitch);
+      const positions=new Set();
+      for(const row of world.cells){
+        const [x,y,type,id]=Array.isArray(row)?row:[row?.x,row?.y,row?.type,row?.id];
+        if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||x>=cols-1||y<1||y>=rows||
+          !known(id)||!phases.has(type)||positions.has(y*cols+x))return false;
+        positions.add(y*cols+x);
+        if(Array.isArray(row)?row.length<10||!row.slice(4,10).every(Number.isFinite):!Number.isFinite(row.temperature))return false;
+      }
+      return world.pending==null||Array.isArray(world.pending)&&world.pending.every(p=>
+        known(p?.id)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=pitch&&p.x<(cols-1)*pitch&&p.y>=pitch&&p.y<rows*pitch);
+    }
+    for (const index of Object.keys(state.materials)) {
+      let world=state.materials[index];
+      if(!validWorld(world,index)){
+        repaired=true;
+        const prior=previousSection('materials')?.[index];
+        if(!validWorld(prior,index)){
+          delete state.materials[index];
+          continue;
+        }
+        const track=state.levels[index]??={};
+        const saved=previousSection('levels')?.[index]||{};
+        const conflict=JSON.stringify(track.geology)!==JSON.stringify(saved.geology);
+        if(conflict&&typeof globalThis.confirm==='function'&&!globalThis.confirm(
+          'Повреждены вещества уровня '+(+index+1)+'. Восстановить рельеф, грузы и вещества из резервной копии? Отмена сохранит текущий рельеф и вернёт исходные вещества уровня.')){
+          delete state.materials[index];
+          continue;
+        }
+        // Sanitize the backup track through the same validators, without
+        // allowing it to replace the current inventory, quests or journal.
+        const clean=normalize({campaignVersion:2,levels:{[index]:saved}},{}).state.levels[index];
+        track.objectPositions=clean?.objectPositions||{};
+        if(clean?.geology)track.geology=clean.geology;else delete track.geology;
+        state.materials[index]=world=prior;
+      }
       if(!Number.isSafeInteger(world.tick)||world.tick<0)world.tick=0;
       if(!Number.isSafeInteger(world.batch)||world.batch<0)world.batch=0;
-      world.cells=world.cells.filter(row=>{
-        const [x,y,id]=Array.isArray(row)?[row[0],row[1],row[3]]:[row?.x,row?.y,row?.id];
-        const type=Array.isArray(row)?row[2]:row?.type;
-        const valid=Number.isInteger(x)&&Number.isInteger(y)&&known(id)&&typeof type==='string' &&
-          (Array.isArray(row)?row.slice(4,10).length===6 && row.slice(4,10).every(Number.isFinite):Number.isFinite(row.temperature));
-        if (!valid) repaired=true;
-        return valid;
-      });
-      world.pending=Array.isArray(world.pending)?world.pending.filter(p=>known(p?.id)&&Number.isFinite(p.x)&&Number.isFinite(p.y)):[];
+      world.pending??=[];
     }
     return {state, repaired};
   }

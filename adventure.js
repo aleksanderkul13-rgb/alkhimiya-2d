@@ -199,7 +199,7 @@
 
     function ranged(actor, effect, direction, targetY) {
       const y = actor.y - actor.size;
-      missiles.push({ x: actor.x + direction * actor.size, y, vx: direction * (effect === 'frost' ? 128 : 105), vy: Math.max(-65, Math.min(42, (targetY - y) * 1.05)), life: 1.65, effect, source:actor });
+      missiles.push({ origin:actor.x, x: actor.x + direction * actor.size, y, vx: direction * (effect === 'frost' ? 128 : 105), vy: Math.max(-65, Math.min(42, (targetY - y) * 1.05)), life: 1.65, effect, source:actor });
     }
 
     function move(actor, speed, targetY, dt) {
@@ -228,13 +228,19 @@
         Math.max(part.x,actor.x-7)<=actor.x+Math.max(0,direction*96)+9&&
         part.x+part.w>=actor.x+Math.min(0,direction*96)-9);
       const gradeJump=direction&&rise>19&&(!actor.boss||actor.climb||actor.rushing);
-      const stuckJump=actor.stuck>.28&&targetY<actor.y-12&&!actor.boss;
+      const stuckJump=actor.stuck>.28&&!actor.boss&&(actor.climb||targetY<actor.y-12||actor.stuck>.6);
       if (actor.grounded && (!actor.gummed||actor.stuck>.8) &&
           (gradeJump || ledge && (actor.climb||!actor.boss) || stuckJump || actor.rushing?.vault || actor.rushing===attacks.pounce)) {
         actor.vy=actor.climb?-295:-259;
         actor.grounded = false;
       }
       const jammed=direction&&callbacks.bump?.(actor,x,direction);
+      if(direction&&actor.grounded&&!jammed&&callbacks.surface){
+        const step=actor.climb?12:actor.boss?9:6;
+        const lip=callbacks.surface(x,actor.y-step,actor.y);
+        if(lip!=null&&lip<actor.y&&pass(x,lip)&&
+           ceilingAt(area,x,actor.y-actor.size,lip-actor.size,radius)===null)actor.y=lip;
+      }
       if (direction&&actor.y<=terrain+24&&pass(x,actor.y)&&!jammed) {
         actor.stuck=0;actor.x=x;
       } else if(direction)actor.stuck=(actor.stuck||0)+dt;
@@ -342,15 +348,18 @@
       for (let i = missiles.length - 1; i >= 0; i--) {
         const shot = missiles[i];
         shot.life -= dt;
-        const previousY=shot.y;
+        const previousY=shot.y,previousX=shot.origin??shot.x;
+        delete shot.origin;
         shot.x += shot.vx * dt;
         shot.y += shot.vy * dt;
         const terrain=area.platforms.find(part=>shot.x>=part.x&&shot.x<part.x+part.w&&previousY<=part.y&&shot.y>=part.y);
-        const blocked=terrain||inside(area.rock,shot.x,shot.y);
+        const hit=callbacks.trace?.(previousX,previousY,shot.x,shot.y);
+        if(hit){shot.x=hit.x;shot.y=hit.y;}
+        const blocked=hit||terrain||inside(area.rock,shot.x,shot.y);
         const contact = Math.abs(player.x - shot.x) < 9 && Math.abs(player.y - 12 - shot.y) < 11;
         if (contact&&!blocked) callbacks.hurt(shot.effect);
         if (contact||shot.life<=0||blocked) {
-          if(shot.effect==='fire')callbacks.ignite?.(shot.x,terrain?.y??shot.y,shot.source);
+          if(shot.effect==='fire')callbacks.ignite?.(shot.x,hit?.y??terrain?.y??shot.y,shot.source);
           missiles.splice(i,1);
         }
       }

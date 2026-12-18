@@ -39,7 +39,7 @@
   function create(area,canvas) {
     const mask=document.createElement('canvas');
     const dim=mask.getContext('2d');
-    const cell=MaterialWorld.SIZE, cols=Math.ceil(area.width/cell), rows=60;
+    const cell=MaterialWorld.SIZE, cols=Math.ceil(area.width/cell), rows=Math.ceil(360/cell);
     const {grid:opaque,update:updateGeometry}=MaterialWorld.geometryGrid(area,cols,rows,true);
     function clearRay(x,y,dx,dy,length) {
       for (let distance=6;distance<length;distance+=4) {

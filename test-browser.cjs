@@ -83,6 +83,14 @@ async function run(){
     await waitFor('startup',()=>read("document.getElementById('expedition')?.textContent && document.readyState==='complete'"));
     await waitFor('canvas',()=>read("document.querySelector('#world').getContext('2d').getImageData(320,180,1,1).data[3]"));
     assert.ok(await read("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.png') && r.decodedBodySize>0)"));
+    const zoom=await read("(()=>{const b=document.querySelector('#zoom-in').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()");
+    for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...zoom});
+    assert.equal(await read("document.activeElement.id"),'world');
+    await key('Space',' ',32);
+    await delay(120);
+    await read("document.querySelector('#zoom-reset').focus()");
+    await key('Space',' ',32);
+    await waitFor('keyboard zoom reset',()=>read("document.activeElement.id==='zoom-reset'&&document.activeElement.textContent==='100%'"));
     await key('Equal','=',187);
     assert.notEqual(await read("document.querySelector('#zoom-reset').textContent"),'100%');
     await waitFor('game audio after keyboard gesture',()=>read("Howler.ctx?.state==='running' && Howler._howls.some(h=>h.state()==='loaded' && h.playing() && h._webAudio)"));
@@ -103,9 +111,38 @@ async function run(){
     await waitFor('experimental cave',()=>read("document.querySelector('#expedition').textContent.includes('Подземный полигон')"));
     assert.ok(await read("typeof d3.contours==='function' && typeof decomp.quickDecomp==='function'"));
     await delay(450);
+    if(process.argv.includes('--measure')){
+      const times=await read(`new Promise(resolve=>{
+        const times=[],raf=window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame=fn=>raf(time=>{
+          const start=performance.now();
+          fn(time);
+          if(fn.name==='tick'&&times.push(performance.now()-start)===100){
+            window.requestAnimationFrame=raf;
+            resolve(times.slice(20).sort((a,b)=>a-b));
+          }
+        });
+      })`);
+      console.log('Lab frame JS work (ms), median',times[40], 'p95',times[75]);
+    }
     if(process.argv.includes('--preview')) {
-      const screenshot=await send('Page.captureScreenshot',{format:'png'});
-      fs.writeFileSync(path.join(__dirname,'dist','physics-preview.png'),Buffer.from(screenshot.data,'base64'));
+      fs.mkdirSync(path.join(__dirname,'dist'),{recursive:true});
+      const capture=async name=>{
+        const screenshot=await send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(path.join(__dirname,'dist',name),Buffer.from(screenshot.data,'base64'));
+      };
+      await capture('physics-preview.png');
+      await delay(2400);
+      await capture('water-rest.png');
+      for(let i=0;i<3;i++)await key('Minus','-',189);
+      await send('Input.dispatchKeyEvent',{type:'keyDown',code:'KeyD',key:'d',windowsVirtualKeyCode:68});
+      await delay(2400);
+      await send('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyD',key:'d',windowsVirtualKeyCode:68});
+      await delay(300);
+      await capture('fluid-preview.png');
+      await delay(2800);
+      await capture('water-after-push.png');
+      await key('Digit0','0',48);
     }
     await send('Input.dispatchKeyEvent',{type:'keyDown',code:'KeyS',key:'s',windowsVirtualKeyCode:83});
     await key('KeyG','g',71);

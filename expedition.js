@@ -179,7 +179,7 @@
       if(kind==='crossing'&&!m.done&&mods.includes('frost')&&near({x,y},get('icebank'),83,57)){
         m.frozen=true;
         const bank=get('icebank');
-        for(let dx=-42;dx<=44;dx+=6)physics().put('ice',bank.x+dx,bank.y-21,'water',-18);
+        for(let dx=-42;dx<=44;dx+=6)physics().putBlock('ice',bank.x+dx,bank.y-21,'water',-18);
         sound('frost',bank.x);save();return true;
       }
       if(kind==='nest'&&!m.done&&mods.includes('heal')&&!bridges.length&&near({x,y},get('vine'),55,45)){
@@ -238,13 +238,16 @@
     }
     function fail() {
       egg=false;
+      if(kind==='raft'){riding=false;delete m.crossed;}
       if(kind==='air'&&!m.done&&m.records) {
         for(const site of list('records'))delete m.taken?.[site.x];
-        m.records=0;save();
+        const count=m.records;m.records=0;save();
+        return 'Потеряно записей — '+count+'. Ищи записи в лаборатории. Сумка и книги при тебе.';
       }
       if(kind==='fragments'&&!m.done&&m.fragments) {
         for(const site of list('fragment'))delete m.taken?.[site.x];
-        m.fragments=0;save();
+        const count=m.fragments;m.fragments=0;save();
+        return 'Потеряно осколков — '+count+'. Ищи осколки в пещере. Сумка и книги при тебе.';
       }
     }
     function update(dt,actors) {
@@ -290,7 +293,7 @@
             water.stream={start:start.x,end:root.x};
             if(flowClock>=.075) {
               flowClock-=.075;
-              water.put('water',start.x,start.y-12);
+              water.putBlock('water',start.x,start.y-12);
             }
             if(water.contact(root.x,root.y-8).some(cell=>cell.type==='water')) {
               water.stream=null;
@@ -347,9 +350,10 @@
           const raft=api.objects().props().find(body=>body.kind==='float');
           if(raft&&api.objects().isHooked(raft.id))m.roped=true;
           const aboard=raft && player.grounded && Math.abs(raft.x-player.x)<19 && Math.abs(raft.y-11-player.y)<9;
+          if(aboard&&riding&&raft.x>=814&&!m.crossed){m.crossed=true;save();}
           if(!aboard)riding=false;
           else if(m.roped && raft.x<814)riding=true;
-          if(aboard && riding && raft.x>=814 && player.x>=815)finish('Переправа пройдена.');
+          if(m.crossed&&player.grounded&&player.x>=815&&(aboard||!player.swimming))finish('Переправа пройдена.');
           break;
         }
         default: break;

@@ -12,8 +12,61 @@
     const engine = matter?.Engine.create({ gravity: { x: 0, y: area.gravity, scale: .0009 }, enableSleeping: true });
     const traps = area.traps.map(trap => ({...trap, phase: saved[trap.id] ? 'spent' : 'ready', time: 0}));
     const objects = [];
+    const size=MaterialWorld.SIZE,cols=Math.ceil(area.width/size);
     const plates = (area.mechanisms || []).filter(item=>item.kind==='plate');
-    let tether;
+    let tether,world;
+    function at(x,y,ignore){
+      return objects.find(item=>{
+        const {body}=item,b=body.bounds;
+        return item!==ignore&&x>=b.min.x&&x<=b.max.x&&y>=b.min.y&&y<=b.max.y&&
+          parts(body).some(p=>matter.Vertices.contains(p.vertices,{x,y}));
+      });
+    }
+    function obstruction(x,y,item,p=item.body.position){
+      if(world)return world.trace(x,y,p.x,p.y,item);
+      const n=Math.ceil(Math.hypot(p.x-x,p.y-y));
+      for(let k=0;k<n;k++){
+        const px=x+(p.x-x)*k/n,py=y+(p.y-y)*k/n;
+        if(area.platforms.some(b=>px>=b.x&&px<b.x+b.w&&py>=b.y&&py<b.y+b.h)||at(px,py,item))return {x:px,y:py};
+      }
+    }
+    function targetFor(player){
+      const candidates=objects.filter(item=>!item.trap&&(!item.body.isStatic||item.moored))
+        .map(item=>({item,distance:Math.hypot(item.body.position.x-player.x,item.body.position.y-player.y+15)}))
+        .filter(({distance})=>distance<110).sort((a,b)=>a.distance-b.distance);
+      const x=player.x,y=player.y-15;
+      for(const target of candidates){
+        const {item}=target,p=item.body.position;
+        if(!obstruction(x,y,item))return target;
+        // A visible corner can be hooked even when the centre is in cover.
+        for(const part of parts(item.body))for(const vertex of part.vertices){
+          const point={x:vertex.x*.95+part.position.x*.05,y:vertex.y*.95+part.position.y*.05};
+          const distance=Math.hypot(point.x-x,point.y-y);
+          if(distance<110&&!obstruction(x,y,item,point))return {item,distance,point};
+        }
+      }
+    }
+    // Intersect the whole shoulder span with the underside of each convex
+    // part. Include edges of a rotating hull and downward motion since last tick.
+    function underside(x,head,next,half=5){
+      let limit=null;
+      for(const item of objects){
+        const {body}=item;
+        if(item.trap||body.bounds.max.x<x-half||body.bounds.min.x>x+half||body.bounds.max.y<next)continue;
+        for(const part of parts(body)){
+          let bottom=-Infinity;
+          for(let k=0;k<part.vertices.length;k++){
+            const a=part.vertices[k],b=part.vertices[(k+1)%part.vertices.length];
+            if(Math.abs(a.x-x)<=half)bottom=Math.max(bottom,a.y);
+            for(const px of [x-half,x+half])if((a.x-px)*(b.x-px)<0)
+              bottom=Math.max(bottom,a.y+(b.y-a.y)*(px-a.x)/(b.x-a.x));
+          }
+          const sweep=1+Math.abs(body.position.y-item.prevY)+Math.abs(body.angle-item.prevAngle)*(body.bounds.max.x-body.bounds.min.x);
+          if(bottom>=next&&bottom<=head+sweep)limit=Math.max(limit??-Infinity,bottom);
+        }
+      }
+      return limit;
+    }
     let remaining = 0;
     let clock = 0;
     const platforms=new Map();
@@ -49,17 +102,20 @@
     const supports=new Map();
     function syncSupports(physics) {
       if(!physics?.cells||(!objects.length&&!supports.size))return;
-      const wanted=new Set(),cols=Math.ceil(area.width/6);
+      const wanted=new Set(),padding=Math.ceil(12/size);
       for(const {body} of objects) {
         const {min,max}=body.bounds;
-        for(let y=Math.max(1,Math.floor(min.y/6)-2);y<=Math.min(58,Math.ceil(max.y/6)+2);y++)
-          for(let x=Math.max(1,Math.floor(min.x/6)-2);x<=Math.min(cols-2,Math.ceil(max.x/6)+2);x++) {
+        for(let y=Math.max(1,Math.floor(min.y/size)-padding);y<=Math.ceil((max.y+Math.max(0,body.velocity.y))/size)+padding;y++)
+          for(let x=Math.max(1,Math.floor(min.x/size)-padding);x<=Math.min(cols-2,Math.ceil(max.x/size)+padding);x++) {
             const i=y*cols+x;
             const c=physics.cells.get(i);
-            if(!c||!MaterialWorld.solid(c.type))continue;
+            if(!c||!MaterialWorld.solid(c.type)&&!physics.settledSand(c))continue;
+            // Only boundary grains need a fixture. A removed row exposes
+            // the next one on this same tick.
+            if(c.type==='sand'&&[i-cols,i-1,i+1,i+cols].every(j=>physics.cells.get(j)?.type==='sand'))continue;
             wanted.add(i);
             if(supports.has(i))continue;
-            const fixture=matter.Bodies.rectangle(x*6+3,y*6+3,6,6,{isStatic:true,friction:c.type==='ice'?.04:.58});
+            const fixture=matter.Bodies.rectangle((x+.5)*size,(y+.5)*size,size,size,{isStatic:true,friction:c.type==='ice'?.04:.58});
             supports.set(i,fixture);
             matter.Composite.add(engine.world,fixture);
           }
@@ -117,45 +173,117 @@
       return false;
     }
 
-    // Integrate over the rotated shape. Forces act through the wet centroid,
-    // with an independent point load for every rider.
-    function buoyancy(item,physics,mask,riders,zone) {
+    // Matter mutates its vertices on each step. Retain the actual collision
+    // polygons at the pose used for both displacement and drawing.
+    function rasterize(item,parts,mask,hulls) {
+      const {body}=item,{min,max}=body.bounds;
+      for(const part of parts)hulls.push(part.vertices.map(({x,y})=>({x,y})));
+      // At rest the same cells can be reused even if the body is awake.
+      if(item.mask&&item.maskX===body.position.x&&item.maskY===body.position.y&&item.maskAngle===body.angle){
+        for(const i of item.mask)mask.push(i);
+        return;
+      }
+      const candidates=[],next=new Set();
+      const convex=parts.length===1;
+      const edges=convex&&body.vertices.map((a,i,v)=>{
+        const b=v[(i+1)%v.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+        return {x:a.x,y:a.y,nx:-dy/len,ny:dx/len};
+      });
+      // Rank cells by signed distance to the true edges. Keeping the number
+      // constant prevents a rotating load from pumping water on grid crossings.
+      for(let row=Math.max(1,Math.floor(min.y/size)-1);row<=Math.floor(max.y/size)+1;row++)
+        for(let col=Math.max(1,Math.floor(min.x/size)-1);col<=Math.min(cols-2,Math.floor(max.x/size)+1);col++) {
+          // A flat deck can span more than fifty columns. Stagger the
+          // sampling height across them so the whole row cannot enter or
+          // leave the pool in a single frame when the deck bobs.
+          const phase=item.kind==='bridge' ? ((col*13)%31-15)/31 : 0;
+          const i=row*cols+col,x=(col+.5)*size,y=(row+.5+phase)*size;
+          if(convex) {
+            let margin=Infinity;
+            for(const e of edges)margin=Math.min(margin,(x-e.x)*e.nx+(y-e.y)*e.ny);
+            if(margin>=-size*.75)candidates.push({i,score:margin+(item.mask?.has(i)?size*.14:0)});
+          } else if(parts.some(part=>matter.Vertices.contains(part.vertices,{x,y})))next.add(i);
+        }
+      if(convex){
+        candidates.sort((a,b)=>b.score-a.score);
+        const count=Math.min(candidates.length,Math.round(body.area/(size*size)));
+        for(let n=0;n<count;n++)next.add(candidates[n].i);
+      }
+      item.mask=next;
+      item.maskX=body.position.x;item.maskY=body.position.y;item.maskAngle=body.angle;
+      for(const i of next)mask.push(i);
+    }
+
+    // Clip a rotated hull to the water plane. Polygon area and centroid vary
+    // continuously even if a crate tips onto its side or a rope is severed.
+    function submergedPolygon(vertices,line) {
+      const clipped=[];
+      let a=vertices[vertices.length-1];
+      for(const b of vertices) {
+        if((a.y<line)!==(b.y<line)){
+          const t=(line-a.y)/(b.y-a.y);
+          clipped.push({x:a.x+(b.x-a.x)*t,y:line});
+        }
+        if(b.y>=line)clipped.push(b);
+        a=b;
+      }
+      return clipped;
+    }
+
+    function buoyancy(item,physics,mask,hulls,riders,zone) {
       const {body,kind}=item, p=body.position, {min,max}=body.bounds;
       const flow=physics?.flow;
       if(!flow)return;
-      const occupied=parts(body), cols=Math.ceil(area.width/6);
+      const occupied=parts(body);
+      rasterize(item,occupied,mask,hulls);
+      const floating=kind==='float'||kind==='crate'||kind==='bridge';
       let total=0,wet=0,cx=0,cy=0;
-      const inside=v=>occupied.some(part=>matter.Vertices.contains(part.vertices,v));
-      for(let y=Math.max(9,Math.ceil((min.y-3)/6)*6+3);y<max.y;y+=6)
-        for(let x=Math.max(9,Math.ceil((min.x-3)/6)*6+3);x<max.x;x+=6)
-          if(inside({x,y}))mask.push(Math.floor(y/6)*cols+Math.floor(x/6));
       const stride=body.area>1400?5:3;
       for(let y=min.y+stride/2;y<max.y;y+=stride)for(let x=min.x+stride/2;x<max.x;x+=stride) {
-        if(!inside({x,y}))continue;
+        if(!occupied.some(part=>matter.Vertices.contains(part.vertices,{x,y})))continue;
         total++;
         if(flow.immersion(x,y)){wet++;cx+=x;cy+=y;}
       }
+      const line=floating&&wet ? flow.waterline(min.x,max.x,min.y,max.y) : null;
+      if(line!==null) {
+        // Filter cell-scale ripples, but react immediately to a rapid rise
+        // or a breach that drops the surface by several cells.
+        item.line=item.line===undefined||Math.abs(item.line-line)>2*size ? line : item.line+(line-item.line)*.24;
+        const clipped=submergedPolygon(body.vertices,item.line);
+        total=body.area;
+        wet=clipped.length<3?0:matter.Vertices.area(clipped);
+        if(wet<.001)wet=0;
+        else if(total-wet<.001)wet=total;
+        else {
+          const center=matter.Vertices.centre(clipped);
+          cx=center.x*wet;cy=center.y*wet;
+        }
+      } else item.line=undefined;
       const fraction=wet/Math.max(1,total);
       if(!item.wet&&wet&&body.velocity.y>1.3)flow.splash(p.x,max.y,body.velocity.y*60);
       item.wet=fraction;
       if(body.isStatic)return;
       const gravity=area.gravity*.0009, raft=kind==='float';
       if(wet) {
-        const density=raft ? .47 : kind==='crate' ? .66 : kind==='bridge' ? .78 : kind==='minecart' ? 3.2 : 2.55;
-        const point={x:cx/wet,y:cy/wet};
+        // The shallow current has about 6.5 px of water at the mooring.
+        // Keep enough lift for the 22 px hull and its rider to clear the bed.
+        const density=raft ? (zone?.kind==='current'&&zone.strength ? .22 : .47) : kind==='crate' ? .66 : kind==='bridge' ? .78 : kind==='minecart' ? 3.2 : 2.55;
+        // At full immersion the centre of displaced volume is the centre
+        // of a uniform body. Sampling error here slowly rolls resting stones.
+        const point=wet===total?p:{x:cx/wet,y:cy/wet};
         const force=body.mass*fraction;
         const current=zone?.kind==='current'?zone.strength/60:0;
         matter.Sleeping.set(body,false);
         matter.Body.applyForce(body,point,{
           x:(current-body.velocity.x)*force*.00043,
-          y:-(gravity/density+body.velocity.y*.00084)*force
+          y:-(gravity/density+body.velocity.y*(floating ? .0016 : .00084))*force
         });
         matter.Body.setAngularVelocity(body,body.angularVelocity*(1-fraction*.23));
       }
       if(raft||kind==='bridge'||kind==='crate'||kind==='slab') {
         for(const rider of riders) {
           if(!rider.grounded||Math.abs(rider.y-topAt(item,rider.x))>4)continue;
-          const weight=rider.size?clamp(rider.size/65,.13,.55):.23+(rider.load||0)*.55;
+          const weight=rider.size?clamp(rider.size/65,.13,.55):.30+(rider.load||0)*.55;
           matter.Sleeping.set(body,false);
           matter.Body.applyForce(body,{x:rider.x,y:rider.y},{x:0,y:body.mass*gravity*weight});
         }
@@ -214,6 +342,8 @@
     }
 
     function update(dt, player, disabled, hurt, physics, trigger = () => {}, actors=[]) {
+      if(physics&&!world)physics.bind?.(api,undefined,false);
+      if(physics)world=physics;
       clock += dt;
       for (const trap of traps) {
         const distance = Math.abs(player.x-trap.x);
@@ -251,11 +381,11 @@
         remaining += dt;
         while (remaining + 1e-9 >= STEP) {
           syncSupports(physics);
-          const mask=[], riders=[player,...actors.filter(a=>a.hp&&a.grounded)];
+          const mask=[], hulls=[], riders=[player,...actors.filter(a=>a.hp&&a.grounded)];
           for (const item of objects) {
             item.prevX=item.body.position.x; item.prevY=item.body.position.y; item.prevAngle=item.body.angle;
             const zone=Campaign.zoneAt(area,item.prevX,item.prevY);
-            buoyancy(item,physics,mask,riders,zone);
+            buoyancy(item,physics,mask,hulls,riders,zone);
             if (item.body.isStatic) continue;
             if(item.kind==='slab'&&item.body.velocity.y>1.3) {
               const top=topAt(item,player.x);
@@ -273,14 +403,36 @@
               item.prevX=item.home.x;item.prevY=item.home.y;item.prevAngle=0;
             }
           }
-          if(objects.length||physics?.flow?.occupied.size)physics?.flow?.occupy(mask);
+          if(objects.length||physics?.flow?.occupied.size){
+            physics?.flow?.occupy(mask,hulls);
+            for(const item of objects)if(!item.body.isStatic&&physics?.sweepSand?.(item.mask)){
+              const v=item.body.velocity;
+              matter.Body.setVelocity(item.body,{x:v.x*.91,y:v.y*.88});
+            }
+          }
+          // Suspension ropes pull only. A submerged deck must be able to
+          // rise vertically without buckling sideways on rigid struts.
+          for(const item of objects)for(const rope of item.ropes||[]) {
+            if(!rope)continue;
+            const a=rope.pointA,b=matter.Constraint.pointBWorld(rope);
+            const taut=Math.hypot(a.x-b.x,a.y-b.y)>rope.length+(item.wet>.78 ? .05 : -.05);
+            rope.stiffness=taut ? .9 : 0;
+            rope.damping=taut ? .28 : 0;
+          }
           if (tether) {
             tether.pointA={x:player.x,y:player.y-15};
-            const distance=Math.hypot(tether.bodyB.position.x-player.x,tether.bodyB.position.y-tether.pointA.y);
+            const end=matter.Constraint.pointBWorld(tether);
+            const distance=Math.hypot(end.x-player.x,end.y-tether.pointA.y);
             // A slack rope cannot push its load away from its anchor.
-            tether.stiffness=distance>tether.length?.13:0;
-            tether.damping=distance>tether.length?.23:0;
-            if (distance>140)release();
+            const wasBlocked=tether.blocked;
+            tether.blocked=obstruction(player.x,player.y-15,tether.item,end);
+            if(tether.blocked&&!wasBlocked)world?.onSnag?.();
+            if(wasBlocked&&!tether.blocked)tether.length=Math.max(tether.rest,distance);
+            tether.length=Math.max(tether.rest,tether.length-.8);
+            const taut=!tether.blocked&&distance>tether.length;
+            tether.stiffness=taut?.13:0;
+            tether.damping=taut?.23:0;
+            if(distance>140){release();world?.onRelease?.();}
           }
           matter.Engine.update(engine,STEP*1000);
           remaining -= STEP;
@@ -300,14 +452,15 @@
     function hook(player) {
       if (!engine) return false;
       if (tether) { release(); return 'released'; }
-      const target=objects.filter(item=>!item.trap && (!item.body.isStatic||item.moored))
-        .map(item=>({item,distance:Math.hypot(item.body.position.x-player.x,item.body.position.y-player.y+15)}))
-        .filter(({distance})=>distance<110).sort((a,b)=>a.distance-b.distance)[0];
+      const target=targetFor(player);
       if (!target) return false;
       if(target.item.moored){target.item.moored=false;matter.Body.setStatic(target.item.body,false);}
       matter.Sleeping.set(target.item.body,false);
-      tether=matter.Constraint.create({pointA:{x:player.x,y:player.y-15},bodyB:target.item.body,
+      const p=target.item.body.position;
+      const pointB=target.point?{x:target.point.x-p.x,y:target.point.y-p.y}:{x:0,y:0};
+      tether=matter.Constraint.create({pointB,pointA:{x:player.x,y:player.y-15},bodyB:target.item.body,
         length:Math.max(32,target.distance*.76),stiffness:.13,damping:.23});
+      tether.item=target.item;tether.rest=tether.length;
       matter.Composite.add(engine.world,tether);
       return 'hooked';
     }
@@ -317,7 +470,7 @@
       const item=objects.find(({body,trap,kind})=>!trap && !body.isStatic && kind!=='float' &&
         Math.sign(body.position.x-player.x)===direction && Math.abs(body.position.x-player.x)<23
         && Math.abs(body.position.y-player.y+12)<24);
-      if (!item) return false;
+      if (!item||obstruction(player.x,player.y-12,item)) return false;
       matter.Sleeping.set(item.body,false);
       matter.Body.applyForce(item.body,item.body.position,{x:direction*item.body.mass*.001,y:0});
       return true;
@@ -384,8 +537,24 @@
       if (trap.type==='cart' && pose.active) return {...pose,x:trap.x-100+trap.time*95,w:17};
       return pose;
     }
-    return {
+    const api={
       update,
+      at,underside,anchor(player){
+        if(!engine||tether)return null;
+        const target=targetFor(player);
+        if(!target)return null;
+        return target.point||target.item.body.position;
+      },
+      bind(physics,initialize){
+        world=physics;
+        if(!initialize)return;
+        const mask=[],hulls=[];
+        for(const item of objects)rasterize(item,parts(item.body),mask,hulls);
+        if(mask.length){
+          physics.flow.occupy(mask,hulls);
+          physics.flow.equalize(undefined,true);
+        }
+      },
       hook, push, strike, bump, actorSupport, updateGeometry,rebuild,slab,sever,
       blocks(x,feet,height=19) {
         return objects.some(item=>{
@@ -412,7 +581,8 @@
           const y=topAt(item,x);
           const margin=Math.max(1.5,Math.abs(item.body.position.y-item.prevY)+.8);
           if(from<=y+margin&&to>=y-margin&&(!support||y<support.y))
-            support={y,dx:item.body.position.x-item.prevX,kind:item.kind};
+            support={y,dx:item.body.position.x-item.prevX,kind:item.kind,wet:item.wet||0,
+              vy:(item.body.position.y-item.prevY+(x-item.body.position.x)*(item.body.angle-item.prevAngle))/STEP};
         }
         return support;
       },
@@ -420,7 +590,7 @@
         const alpha=clamp(remaining/STEP,0,1);
         return objects.filter(item=>!item.trap).map(item=>({
           wet:item.wet,units:item.units,
-          ropes:item.ropes?.filter(Boolean).map(r=>[r.pointA,matter.Constraint.pointBWorld(r)]),
+          ropes:item.ropes?.filter(Boolean).map(r=>[r.pointA,matter.Constraint.pointBWorld(r),r.length]),
           polygons:item.kind==='slab'?parts(item.body).map(p=>p.vertices.map(v=>{
             const x=v.x-item.body.position.x,y=v.y-item.body.position.y,a=item.body.angle;
             return [x*Math.cos(a)+y*Math.sin(a),y*Math.cos(a)-x*Math.sin(a)];
@@ -431,7 +601,7 @@
         }));
       },
       plates,
-      line() { return tether && {length:tether.length,x:tether.bodyB.position.x,y:tether.bodyB.position.y}; },
+      line() { return tether && {blocked:tether.blocked,length:tether.length,...matter.Constraint.pointBWorld(tether)}; },
       snapshot() {
         const snapshot=Object.fromEntries(objects.filter(item=>item.home).map(({id,body,durability,moored,ropes})=>
           [id,{x:body.position.x,y:body.position.y,angle:body.angle,durability,moored,
@@ -450,7 +620,7 @@
         const sign = playerX => Math.sign(playerX-x) || 1;
         for (const item of [...objects]) {
           const {body}=item;
-          if (body.isStatic || Math.hypot(body.position.x-x,body.position.y-y) > (material?.radius || 35)*Math.sqrt(dose)) continue;
+          if (body.isStatic || Math.hypot(body.position.x-x,body.position.y-y) > (material?.radius || 35)*Math.sqrt(dose)||obstruction(x,y,item)) continue;
           if (effects.includes('frost')) {
             body.friction+=(.06-body.friction)*dose;
             body.frictionAir+=(.006-body.frictionAir)*dose;
@@ -483,6 +653,7 @@
         }
       },
     };
+    return api;
   }
   globalThis.WorldObjects = {create};
 })();

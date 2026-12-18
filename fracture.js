@@ -36,7 +36,7 @@
     const fixed=i=>Math.floor(i/cols)>=foundation || i%cols<1 || i%cols>=cols-1 ||
       anchors.some(p=>Math.abs(p.x-px(i)-3)<18 && py(i)+6>=p.y && py(i)<p.y+12);
     const data=track.geology??={holes:[],slabs:[]};
-    const grid=MaterialWorld.geometryGrid(area,cols,rows).grid;
+    const grid=MaterialWorld.geometryGrid(area,cols,rows,false,size).grid;
     for(let i=0;i<count;i++)if(grid[i]||i>=foundation*cols) {
       stone[i]=1;
       if(fixed(i))pins[i]=1;
@@ -172,7 +172,7 @@
         data.slabs.push(list);
         objects.slab(id,list,cols);
       }
-      for(let n=0;n<chips.length;n+=6)physics.put('sand',px(chips[n]),py(chips[n]),'quartz');
+      for(let n=0;n<chips.length;n+=6)physics.putBlock('sand',px(chips[n]),py(chips[n]),'quartz');
       return chips.length;
     }
     return {carve,cols,removed,stone,slabs:data.slabs,px,py,necks,reinforce,stress,

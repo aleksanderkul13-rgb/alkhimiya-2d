@@ -95,8 +95,8 @@
     const target = suitable[0];
     if (!target) return;
 
-    const x = target.x * cellSize + 3;
-    const y = target.y * cellSize + 3;
+    const x = target.x * cellSize + cellSize/2;
+    const y = target.y * cellSize + cellSize/2;
     const snapshot = physics.snapshot(x,y,162);
     // Simulate the same splash in a disposable copy. The campaign receives neither matter nor discoveries.
     const demo = MaterialWorld.create(area, { ...catalog, [outcome.id]: material }, snapshot);
@@ -104,7 +104,7 @@
     for (let frame = 0; frame < 24; frame++) demo.update(MaterialWorld.STEP);
     const changed = [];
     for (const cell of demo.cells.values()) {
-      if (Math.hypot(cell.x * cellSize + 3 - x, cell.y * cellSize + 3 - y) > 66) continue;
+      if (Math.hypot(cell.x * cellSize + cellSize/2 - x, cell.y * cellSize + cellSize/2 - y) > 66) continue;
       const before = physics.cells.get(cell.y * Math.ceil(area.width / cellSize) + cell.x);
       if (cell.type === 'ice' && before?.type !== 'ice') changed.push({...cell, ghost: 'ice'});
       else if (cell.type === 'steam' && before?.type !== 'steam') changed.push({...cell, ghost: 'steam'});
@@ -153,8 +153,12 @@
     if(cue)sound.play(cue[1],x,player.x,.24);
   }
   function collectSample() {
-    const sample = physics.collect(player.x + player.direction * 16, player.y - 7);
-    if (!sample) return tell('Подойди к веществу: для образца нужны шесть частиц. Поглотитель · R.');
+    const info={};
+    const sample=physics.collect(player.x+player.direction*16,player.y-7,player.x,player.y-12,info);
+    if(!sample){
+      const amount=Math.round(100*(info.count||0)/MaterialWorld.DOSE);
+      return tell(amount?catalog[info.id].name+' · '+amount+'% дозы. Подойди ближе.':'В пределах досягаемости нет вещества для пробы.');
+    }
     const source = catalog[sample.id];
     // Samples preserve the actual phase and temperature instead of turning every substance into water.
     const origin = source.sourceName || source.name;
@@ -305,6 +309,7 @@
         const y=Math.min(physics?.surface(x,from,to)??Infinity,objects?.actorSupport(x,from,to)??Infinity);
         return Number.isFinite(y)?y:null;
       },
+      trace:(...points)=>physics.trace(...points),
       traction:actor=>physics.traction(actor.x,actor.y),
       canEnter:(actor,x,y)=>{
         if(blocked()&&x+actor.size*.55>wall.x&&x-actor.size*.55<wall.x+wall.w&&y>wall.y)return false;
@@ -327,6 +332,9 @@
     swordInFlight = false;
     objects = WorldObjects.create(area, progress().spentTraps ??= {}, (name,x)=>sound.play(name,x,player.x), progress().objectPositions || {});
     area.strata.slabs.forEach((list,n)=>objects.slab('slab-'+n,list,area.strata.cols));
+    physics.bind(objects,(x,y)=>Adventure.inside(area.rock,x,y)||blocked()&&x>=wall.x&&x<wall.x+wall.w&&y>wall.y);
+    physics.onRelease=()=>tell("Груз слишком далеко. Трос отцепился.");
+    physics.onSnag=()=>tell('Трос упёрся в преграду. Обойди угол, чтобы продолжить тягу.');
     lighting=null;
     mission = RouteQuests.create(area,progress(),{
       player, tell, save, physics:()=>physics,
@@ -349,7 +357,7 @@
     music.select(area.chapter);
     sound.select(area.chapter);
     lastPhase='';
-    Object.assign(player, { x: spawn, y: Adventure.groundAt(area, spawn), vx: 0, vy: 0, grounded: true, dash: 0, drop: 0, swimming:false, climbing:false, hanging:false, toolRest:0, gripRest:0, grip:0, stroke:0, load:loadFactor() });
+    Object.assign(player, { x: spawn, y: Adventure.groundAt(area, spawn), vx: 0, vy: 0, grounded: true, dash: 0, drop: 0, swimming:false, climbing:false, hanging:false, toolRest:0, aim:null, aimTime:0, directionKey:null, gripRest:0, grip:0, stroke:0, load:loadFactor() });
     viewCamera.frame(player,canvas.width,canvas.height,area.width,0,true);
     save();
     updateHud();
@@ -524,6 +532,7 @@
     delete progress().mission?.frozen;
     delete progress().mission?.roped;
     delete progress().mission?.onRaft;
+    delete progress().mission?.crossed;
     state.gathered = state.gathered.filter(key => area.intro ? typeof key !== 'number' : !String(key).startsWith(`${area.id}:`));
     for (const key of Object.keys(state.cleared)) if (key.startsWith(`${area.index}/`)) delete state.cleared[key];
     delete state.materials[area.index];
@@ -670,7 +679,7 @@
         const types = [['Вода','water','water',20],['Лёд','ice','water',-20],['Пар','steam','water',130],
           ['Дерево','wood','resin',20],['Металл','metal','iron',20],['Песок','sand','quartz',20],['Растение','plant','fungus',20]];
         for (const [label,type,id,temp] of types) stand.append(sampleButton(id, label, () => {
-          for (let x=0;x<6;x++) for (let y=0;y<3;y++) physics.put(type, player.x+40+x*6, player.y-6-y*6, id, temp);
+          for (let x=0;x<6;x++) for (let y=0;y<3;y++) physics.putBlock(type, player.x+40+x*6, player.y-6-y*6, id, temp);
           panel.close(); tell(label + ': образец появился справа.');
         }));
         workspace.append(element('h3','Испытательный стенд'),stand,
@@ -1040,7 +1049,7 @@
     sound.pause(mode!=='brew' && mode!=='conversation');
     music.pause(mode==='pause');
     if (mode === 'brew' && (!panel.open || dialogMode !== 'brew')) brewTab = 'reagents';
-    keys.clear();
+    keys.clear();player.aim=null;player.directionKey=null;
     dialogMode = mode;
     renderDialog();
     if (!panel.open) panel.showModal();
@@ -1079,7 +1088,7 @@
     const near = (x, y, range) => Math.abs(player.x - x) < range && Math.abs(player.y - y) < 25;
     if(area.experiment&&near(1140,area.piston.y,43))return {label:'Подать жар · давление '+Math.round((area.gauge||0)*100)+'%',action:()=>{
       let heated=0;
-      for(const c of physics.cells.values())if(c.x>=182&&c.x<198&&c.y>=35&&c.y<47&&['water','steam'].includes(c.type)){
+      for(const c of physics.cells.values())if(c.x*MaterialWorld.SIZE>=1092&&c.x*MaterialWorld.SIZE<1188&&c.y*MaterialWorld.SIZE>=210&&c.y*MaterialWorld.SIZE<282&&['water','steam'].includes(c.type)){
         c.temperature=Math.min(250,c.temperature+120);heated++;
       }
       sound.play('fire',player.x,player.x,.45);
@@ -1221,6 +1230,7 @@
     sound.potion(mods,x,player.x,.58*Math.sqrt(scale));
     const touched = new Set();
     for (const actor of fight.closeTo(x, y, radius)) {
+      if(physics.trace(x,y,actor.x,actor.y-actor.size*.65))continue;
       fight.hit(actor, mods.some(e=>!['water','heal'].includes(e)) ? 2 * potency : 0, mods, { from: x, dose:scale });
       if(id) observe(id, `${mods.map(e=>effects[e]?.name || e).join(' + ')}: испытано на противнике.`);
       touched.add(actor);
@@ -1279,16 +1289,30 @@
     lightCache=null;
     const { effect, color, name } = catalog[id];
     const mods = catalog[id].effects || [effect];
+    const spray=state.mode==='Распылить',pour=state.mode==='Разлить';
+    const targets=[];
+    if(spray||pour){
+      const reserved=new Set();
+      for(let i=0;i<(spray?3:1);i++){
+        const x=player.x+player.direction*(spray?24+i*18:19),y=player.y-(spray?8:2);
+        const point=physics.trace(player.x,player.y-12,x,y)||{x,y};
+        const need=MaterialWorld.DOSE/(spray?3:1);
+        const slots=physics.slots(point.x,point.y,MaterialWorld.DOSE).filter(j=>!reserved.has(j));
+        if(slots.length<need)return tell('Здесь нет места для полной дозы. Зелье осталось в сумке.');
+        for(const j of slots.slice(0,need))reserved.add(j);
+        targets.push(point);
+      }
+    }
     give(id, -1);
     if (state.mode === 'Бросить') {
       sound.play('flask-throw',undefined,0,.45);
-      projectiles.push({ kind: 'potion', x: player.x + player.direction * 9, y: player.y - 19, vx: player.direction * 210, vy: -90, effect, color, id, life: 3 });
+      projectiles.push({ kind: 'potion', origin:player.x, x: player.x + player.direction * 9, y: player.y - 19, vx: player.direction * 210, vy: -90, effect, color, id, life: 3 });
     } else if (state.mode === 'Разлить') {
       sound.play('flask-pour',undefined,0,.43);
-      splash(player.x + player.direction * 19, player.y - 2, effect, color, id);
+      splash(targets[0].x,targets[0].y,effect,color,id);
     } else if (state.mode === 'Распылить') {
       sound.play('flask-spray',undefined,0,.46);
-      for (let i=0;i<3;i++) splash(player.x+player.direction*(24+i*18),player.y-8,effect,color,id,1/3);
+      for(const {x,y} of targets)splash(x,y,effect,color,id,1/3);
     } else if (state.mode === 'Нанести на броню') {
       sound.play('flask-coat',undefined,0,.42);
       state.armorCoating = effect === 'water' ? null : {id, remaining:catalog[id].duration || 12}; tell(`Покрытие брони: ${name}. Зачарование сохранено.`);
@@ -1351,7 +1375,7 @@
     const overlapping = fight.closeTo(player.x, player.y - 12, 8);
     const hits = new Set([...facing, ...overlapping]);
     for (const actor of hits) {
-      if (!Adventure.clearPath(area,player.x,player.y-12,actor.x,actor.y-actor.size))hits.delete(actor);
+      if (physics.trace(player.x,player.y-12,actor.x,actor.y-actor.size))hits.delete(actor);
       else bladeHit(actor, armed ? 2.8 : 1, modifiers, player.x);
     }
     if (armed && hits.size && state.coating) {
@@ -1369,12 +1393,8 @@
     if (mods.includes('beam')) {
       let end = Math.max(8, Math.min(blocked() && player.x < wall.x && player.direction > 0 ? wall.x : area.width - 8, player.x + player.direction * 204));
       const y = player.y - 17;
-      for(let x=player.x; (end-x)*player.direction>0;x+=player.direction) {
-        if(Adventure.inside(area.rock,x,y)||Adventure.groundAt(area,x)<y||physics.wallAt(x,y+3,4)){
-          end=x-player.direction;
-          break;
-        }
-      }
+      const stop=physics.trace(player.x,y,end,y);
+      if(stop)end=stop.x;
       for (const actor of fight.actors) {
         if (actor.hp && (actor.x - player.x) * player.direction > 0 && (end - actor.x) * player.direction >= 0 && Math.abs(actor.y - actor.size - y) < 10 + actor.size) {
           bladeHit(actor, 3.2, mods, player.x);
@@ -1385,7 +1405,7 @@
     if (!mods.includes('beam') || mods.includes('split')) {
       const split = mods.includes('split');
       for (const angle of split ? [-25, 30] : [0]) {
-        projectiles.push({ kind: 'sword', x: player.x + player.direction * 9, y: player.y - 18, vx: 253 * player.direction,
+        projectiles.push({ kind: 'sword', origin:player.x, x: player.x + player.direction * 9, y: player.y - 18, vx: 253 * player.direction,
           vy: (player.grounded ? -88 : -24) + angle - (mods.includes('leap') ? 45 : 0),
           life: mods.includes('ricochet') ? 4.1 : 1.45, color, mods, split, trail: [], touched: new Set(), bounces: 0 });
       }
@@ -1411,15 +1431,19 @@
     save();
     return true;
   }
-  function dig() {
-    if(player.toolRest>0)return;
+  function aim() {
     const up=keys.has('KeyW')||keys.has('ArrowUp'), down=keys.has('KeyS')||keys.has('ArrowDown');
     const horizontal=keys.has('KeyA')||keys.has('KeyD')||keys.has('ArrowLeft')||keys.has('ArrowRight');
     const x=player.x+player.direction*(up||down?horizontal?12:0:16);
     const y=player.y+(down?7:up?-28:-10);
+    return {x,y,shaft:(up||down)&&!horizontal};
+  }
+  function dig(target){
+    if(player.toolRest>0)return;
+    const {x,y,shaft}=target;
     player.digX=x;player.digY=y;player.toolRest=.24;
     physics.shatter(x,y,1.9);
-    if(!breakRock(x,y,17,true,(up||down)&&!horizontal))sound.play('metal',x,player.x,.16);
+    if(!breakRock(x,y,17,true,shaft))sound.play('metal',x,player.x,.16);
   }
   function steamLift(dt) {
     const lift=area.piston;
@@ -1435,6 +1459,13 @@
     objects.updateGeometry(lift);
   }
 
+  function jump(){
+    if(player.climbing||player.hanging)player.gripRest=.28;
+    player.hanging=player.climbing=false;
+    player.vy=-288*(1-loadFactor()*.55)*(player.leap?1.17:wearing('leap')?1.10:1);
+    player.grounded=false;
+    sound.play('jump',undefined,0,.24);
+  }
   function handle(key, repeated = false) {
     if (key === 'KeyP' || key === 'Escape') {
       if (!repeated) togglePause();
@@ -1445,22 +1476,19 @@
     if (panel.open) return;
     keys.add(key);
     if (repeated) return;
-    if(key==='KeyG')dig();
+    if(key==='KeyG'){
+      player.aim=aim();player.aimTime=.05;player.directionKey=null;
+    }
+    const vertical=['KeyW','ArrowUp','KeyS','ArrowDown'].includes(key);
+    if(vertical&&player.aim)player.aim=aim();
+    if(vertical&&player.grounded&&!player.aim&&!keys.has('KeyG')){
+      player.directionKey=key;player.directionTime=.05;
+    }
+    if(key==='Space')player.directionKey=null;
     if(key==='Space'&&player.swimming) {
       player.stroke=.23;
       player.vy=-163;
-    } else if (['Space', 'KeyW', 'ArrowUp'].includes(key) && !keys.has('KeyG') && (player.grounded||key==='Space'&&(player.climbing||player.hanging))) {
-      if(player.climbing||player.hanging)player.gripRest=.28;
-      player.hanging=player.climbing=false;
-      player.vy = -288 * (1-loadFactor()*.55) * (player.leap ? 1.17 : wearing('leap') ? 1.10 : 1);
-      player.grounded = false;
-      sound.play('jump',undefined,0,.24);
-    }
-    if (['KeyS', 'ArrowDown'].includes(key) && !keys.has('KeyG') && player.grounded && player.y < Adventure.groundAt(area, player.x)) {
-      player.drop = .27;
-      player.vy = 34;
-      player.grounded = false;
-    }
+    } else if(key==='Space'&&(player.grounded||player.climbing||player.hanging))jump();
     if (['ShiftLeft', 'ShiftRight'].includes(key) && !player.dashRest) {
       player.dash = wearing('ricochet') ? .22 : .16;
       player.dashRest = .95;
@@ -1472,7 +1500,7 @@
       const result=objects.hook(player);
       if (result==='released') tell('Трос отпущен.');
       else if(result==='hooked') { sound.play('metal',undefined,0,.32); tell('Трос натянут. Отойди, чтобы потянуть груз · T отпустить.'); }
-      else tell('Подойди к подвижному грузу, чтобы зацепить его.');
+      else tell('Подойди ближе. Между рукой и грузом нужен свободный путь.');
     }
     if (key === 'KeyR') collectSample();
     if (key === 'KeyF') throwSword();
@@ -1502,7 +1530,7 @@
     handle(event.code, event.repeat);
   });
   window.addEventListener('keyup', event => keys.delete(event.code));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur',()=>{keys.clear();player.aim=null;player.directionKey=null;});
   $('close').addEventListener('click', () => panel.close());
   panel.addEventListener('close', () => {
     if (panel.open) return;
@@ -1515,9 +1543,12 @@
   $('music').addEventListener('click', toggleMusic);
   $('potion').addEventListener('click', () => openDialog('potions'));
   $('sword').addEventListener('click', throwSword);
-  $('zoom-out').addEventListener('click',()=>viewCamera.adjust(1/1.13));
-  $('zoom-in').addEventListener('click',()=>viewCamera.adjust(1.13));
-  $('zoom-reset').addEventListener('click',()=>viewCamera.reset());
+  for(const [id,factor] of [['zoom-out',1/1.13],['zoom-in',1.13],['zoom-reset',0]]){
+    $(id).addEventListener('click',event=>{
+      if(factor)viewCamera.adjust(factor);else viewCamera.reset();
+      if(event?.detail>0)canvas.focus({preventScroll:true});
+    });
+  }
   canvas.addEventListener('wheel',event=>{
     if(panel.open)return;
     event.preventDefault();
@@ -1548,15 +1579,29 @@
     if(state.armorCoating?.remaining>0){state.armorCoating.remaining=Math.max(0,state.armorCoating.remaining-dt);if(!state.armorCoating.remaining){state.armorCoating=null;save();}}
     player.load=loadFactor();
     for(const k of ['gripRest','toolRest','stroke'])player[k]=Math.max(0,(player[k]||0)-dt);
-    const mining=keys.has('KeyG');
+    const mining=keys.has('KeyG')||Boolean(player.aim);
+    if(player.directionKey&&(player.directionTime-=dt)<=1e-8){
+      if(player.grounded&&!mining){
+        if(['KeyW','ArrowUp'].includes(player.directionKey))jump();
+        else if(player.y<Adventure.groundAt(area,player.x)){
+          player.drop=.27;player.vy=34;player.grounded=false;
+        }
+      }
+      player.directionKey=null;
+    }
     const up=!mining&&(keys.has('KeyW')||keys.has('ArrowUp'));
     const down=!mining&&(keys.has('KeyS')||keys.has('ArrowDown'));
     const walking = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     if (walking && !player.dash) player.direction = walking;
-    if(mining)dig();
-    if(walking && (player.grounded||player.swimming) && !objects.line())objects.push(player,walking);
+    if(mining){
+      if(keys.has('KeyG')&&(!player.aim||keys.has('KeyW')||keys.has('ArrowUp')||keys.has('KeyS')||keys.has('ArrowDown')))player.aim=aim();
+      if((player.aimTime-=dt)<=1e-8&&player.aim){
+        dig(player.aim);player.aim=null;
+      }
+    }
     const wasSwimming=player.swimming;
     const dragging=physics.submerged(player.x,player.y-4);
+    if(walking&&(player.grounded||dragging)&&!objects.line())objects.push(player,walking);
     player.swimming=dragging&&physics.submerged(player.x,player.y-(wasSwimming?7:13));
     if(!wasSwimming&&player.swimming&&Math.abs(player.vy)>79){
       physics.flow.splash(player.x,player.y-10,player.vy);
@@ -1579,14 +1624,35 @@
       player.vx=priorSpeed*(1-friction)+player.vx*friction;
     }
     let nextX = Math.max(13, Math.min(area.width - 13, player.x + player.vx * dt));
-    const bodyHeight=22;
+    const bodyHeight=22,footRadius=5,stepHeight=6;
     if (Adventure.inside(area.rock,nextX,player.y-bodyHeight,player.y-2,5)) nextX=player.x;
-    if(physics.wallAt(nextX+Math.sign(player.vx)*5,player.y) && !physics.wallAt(player.x+Math.sign(player.vx)*5,player.y))nextX=player.x;
     const side=nextX+Math.sign(player.vx)*5;
+    const obstacle=physics.wallAt(side,player.y);
+    if(obstacle&&obstacle.type!=='sand'&&!physics.wallAt(player.x+Math.sign(player.vx)*5,player.y))nextX=player.x;
     if(objects.blocks(side,player.y)&&!objects.blocks(player.x,player.y))nextX=player.x;
     if (blocked() && player.y > wall.y) {
       if (player.x <= wall.x - 7) nextX = Math.min(nextX, wall.x - 7);
       if (player.x >= wall.x + wall.w + 7) nextX = Math.max(nextX, wall.x + wall.w + 7);
+    }
+    // Sample the whole boot, including during a dash. Loose grains can
+    // settle under a stationary player, so check even without input.
+    const currentSand=physics.sandSurface(player.x,player.y-bodyHeight,player.y,footRadius);
+    let slope=nextX===player.x?currentSand:physics.sandSurface(nextX,player.y-bodyHeight,player.y,footRadius);
+    const followSand=walking&&player.grounded&&!player.dash&&currentSand===player.y;
+    let stepY=player.y;
+    if(slope!==null&&slope<player.y) {
+      if((currentSand===null||slope<=currentSand)&&(!player.grounded||player.y-slope>stepHeight)) {
+        nextX=player.x;
+        slope=currentSand;
+      }
+      if(slope!==null&&slope<player.y&&player.vy>=0) {
+        // An avalanche can raise the bed faster than one walking step.
+        // Recover gradually, without lifting the player through a ceiling.
+        if(!Adventure.inside(area.rock,nextX,slope-bodyHeight,player.y-2,footRadius)
+          && !physics.wallAt(nextX,slope,bodyHeight) && !objects.blocks(nextX,slope))
+          stepY=Math.max(slope,player.y-stepHeight);
+        else if(currentSand===null||slope<currentSand)nextX=player.x;
+      }
     }
     const ahead=player.x+player.direction*8;
     const tall=Adventure.groundAt(area,ahead);
@@ -1594,7 +1660,8 @@
       ||physics.wallAt(ahead,player.y);
     const reach=area.platforms.find(b=>ahead>=b.x&&ahead<b.x+b.w&&player.y-b.y>=12&&player.y-b.y<=23
       && !Adventure.inside(area.rock,ahead,b.y-21,b.y-1,4));
-    const handhold=objects.raftSupport(ahead,player.y-27,player.y-7);
+    const overhead=objects.underside(player.x,player.y-bodyHeight,player.y-bodyHeight-27);
+    const handhold=overhead===null&&objects.raftSupport(ahead,player.y-27,player.y-7);
     const grip=!player.drop&&!player.gripRest&&!player.dash&&!down&&!mining;
     if(!player.hanging&&up&&grip&&reach&&!player.grounded&&player.vy>=0)player.grip=.16;
     player.hanging=Boolean(grip&&reach&&!player.swimming&&(player.hanging||player.grip>0));
@@ -1604,11 +1671,14 @@
     } else player.grip=0;
     player.climbing=Boolean(grip&&up&&!player.hanging&&(wallHere||reach||handhold));
     const ledge=reach||handhold;
-    if(player.climbing&&ledge&&!physics.wallAt(ahead,ledge.y)&&!Adventure.inside(area.rock,ahead,ledge.y-21,ledge.y-1,4)) {
+    if(player.climbing&&ledge&&overhead===null&&!objects.blocks(ahead,ledge.y)&&!physics.wallAt(ahead,ledge.y)&&!Adventure.inside(area.rock,ahead,ledge.y-21,ledge.y-1,4)) {
       player.x=Math.max(13,Math.min(area.width-13,ahead));
       player.y=ledge.y;
       player.vy=0;player.climbing=false;
-    } else if(!player.hanging&&!player.climbing && player.y <= Adventure.groundAt(area, nextX) + (area.strata.nearCut(player.x)||area.strata.nearCut(nextX)?9:28)) player.x=nextX;
+    } else if(!player.hanging&&!player.climbing && player.y <= Adventure.groundAt(area, nextX) + (area.strata.nearCut(player.x)||area.strata.nearCut(nextX)?9:28)) {
+      player.x=nextX;
+      player.y=stepY;
+    }
     player.vy += 530 * area.gravity * (localZone?.kind==='gravity' ? localZone.strength/100 : 1) * dt;
     if(wearing('gravity'))player.vy=Math.min(145,player.vy);
     const lift=mission?.wind?.(player.x,player.y)??0;
@@ -1622,21 +1692,38 @@
     if(player.hanging)player.vy=0;
     if(player.climbing)player.vy=-84*(1-player.load);
     let nextY = player.y + player.vy * dt;
-    const ceiling=Adventure.ceilingAt(area,player.x,player.y-bodyHeight,nextY-bodyHeight,5);
+    if(followSand&&nextY>=player.y) {
+      const lower=physics.sandSurface(player.x,player.y,player.y+stepHeight,footRadius);
+      if(lower!==null)nextY=Math.max(nextY,lower);
+    }
+    let ceiling=Adventure.ceilingAt(area,player.x,player.y-bodyHeight,nextY-bodyHeight,5);
+    const hull=objects.underside(player.x,player.y-bodyHeight,nextY-bodyHeight);
+    if(hull!==null)ceiling=Math.max(ceiling??-Infinity,hull);
+    if(nextY<player.y)for(const dx of [-5,0,5]){
+      const head=player.y-bodyHeight;
+      const cap=physics.trace(player.x+dx,head,player.x+dx,nextY-bodyHeight);
+      if(cap?.hit.type)ceiling=Math.max(ceiling??-Infinity,cap.y);
+    }
     if (ceiling!==null) { nextY=ceiling+bodyHeight;player.vy=0; }
     let floor = area.platforms.find(item => (!player.drop || item.grade || item.solidRock || item.h >= 65) && player.x >= item.x && player.x < item.x + item.w && player.y <= item.y && nextY >= item.y);
     const raisedGround = Adventure.groundAt(area, player.x);
     if (!floor && player.y > raisedGround && player.y - raisedGround <= 28 && player.vy >= 0) floor = { y: raisedGround };
-    const materialFloor = physics.surface(player.x, player.y, nextY);
+    const materialFloor = physics.surface(player.x, player.y, nextY,footRadius);
     if (materialFloor !== null && (!floor || materialFloor < floor.y)) floor = { y: materialFloor };
     const raft=objects.raftSupport(player.x,player.y,nextY);
     if(raft&&(!floor||raft.y<floor.y)){floor=raft;player.x+=raft.dx;}
     player.y = floor ? floor.y : nextY;
     player.grounded = Boolean(floor);
-    const impact = player.vy;
+    if(floor&&materialFloor===floor.y&&walking&&physics.sandSurface(player.x,floor.y,floor.y,footRadius)!==null){
+      if(Math.floor(elapsed*12)!==Math.floor((elapsed-dt)*12)){
+        particles.push({x:player.x-walking*4,y:floor.y-1,vx:-walking*23,vy:-19,life:.27,color:'#edc58b'});
+      }
+    }
+    const cushion=['float','crate','bridge'].includes(floor?.kind)?(1-.55*floor.wet):1;
+    const impact = (player.vy-(floor?.vy||0))*cushion;
     if(floor) {
       player.vy=0;
-      if(impact>397-player.load*185&&!dragging&&!player.swimming&&!raft) {
+      if(impact>397-player.load*185&&!dragging&&!player.swimming) {
         hurt('impact');
         physics.shatter(player.x,player.y,1.3);
         burst(player.x,player.y-2,area.highlight,7);
@@ -1652,7 +1739,7 @@
       if (c.temperature>100) hurt('fire');
       if (c.charge>1) hurt('shock');
       if (c.activated && c.type==='liquid' && p.acidity>.5 && c.health>0) hurt('acid');
-      if(c.type==='water'&&player.vy>0&&!player.swimming&&dragging)player.vy*=.975;
+      if(MaterialWorld.fluid(c.type)&&player.vy>0&&!player.swimming&&dragging)player.vy*=.975;
       if (p.adhesion>.5 && c.type==='liquid') player.slow = Math.max(player.slow,.2);
     }
     for (const key of ['hurt', 'light', 'guard', 'slow', 'haste', 'leap', 'fury', 'dash', 'dashRest', 'drop', 'strike', 'armorRest']) {
@@ -1669,7 +1756,7 @@
     if (player.y >= raisedGround - 10 && area.hazard.some(x => Math.abs(player.x - x) < 13)) hurt(area.chapter === 5 ? 'fire' : area.chapter === 2 ? 'venom' : 'impact');
     if (mission?.hot ? mission.hot(player.x,player.y) : Adventure.inside(area.lava,player.x,player.y-17,player.y)) hurt('fire');
     for (const zone of field) {
-      if(Math.hypot(player.x-zone.x,player.y-12-zone.y)>=zone.radius+7)continue;
+      if(Math.hypot(player.x-zone.x,player.y-12-zone.y)>=zone.radius+7||physics.trace(zone.x,zone.y,player.x,player.y-12))continue;
       const mods=zone.mods||[zone.effect];
       if(mods.includes('fire'))hurt('fire');
       if(mods.includes('venom'))hurt('venom');
@@ -1695,27 +1782,29 @@
       shot.vy += (shot.kind === 'sword' ? 245 : 470) * area.gravity * dt;
       shot.x += shot.vx * dt;
       shot.y += shot.vy * dt;
-      const floor = area.platforms.filter(item => shot.x >= item.x && shot.x <= item.x + item.w && before <= item.y && shot.y >= item.y).sort((a, b) => a.y - b.y)[0];
-      const rootHit = blocked() && shot.x > wall.x && shot.x < wall.x + wall.w && shot.y > wall.y;
-      const roof = Adventure.ceilingAt(area,shot.x,before,shot.y);
-      const side = shot.x < 8 || shot.x > area.width - 8 || rootHit || (!floor && roof===null && Adventure.inside(area.rock,shot.x,shot.y));
-      const hitsBody=objects.strike(shot.x,shot.y,shot.vx,shot.vy);
-      if (shot.kind === 'potion' && (floor || roof!==null || side || shot.life <= 0 || hitsBody || fight.closeTo(shot.x, shot.y, 7).length)) {
+      const stop=physics.trace(shot.origin??previousX,before,shot.x,shot.y);
+      delete shot.origin;
+      if(stop){
+        shot.x=stop.x;shot.y=stop.y;
+        if(stop.hit.body)objects.strike(stop.px,stop.py,shot.vx,shot.vy);
+      }
+      const side=shot.x<8||shot.x>area.width-8;
+      const collided=side||Boolean(stop);
+      if (shot.kind==='potion'&&(collided||shot.life<=0||fight.closeTo(shot.x,shot.y,7).length)){
         sound.play('flask-break',shot.x,player.x,.62);
         projectiles.splice(i,1);
-        splash(shot.x, floor ? floor.y - 2 : shot.y, shot.effect, shot.color, shot.id,1,Boolean(floor||side||roof!==null||hitsBody||fight.closeTo(shot.x,shot.y,7).length));
+        splash(shot.x,shot.y,shot.effect,shot.color,shot.id,1,collided||fight.closeTo(shot.x,shot.y,7).length>0);
         save();
       } else if (shot.kind === 'sword') {
         for (const actor of fight.closeTo(shot.x, shot.y, 8)) {
-          if (shot.touched.has(actor)) continue;
+          if (shot.touched.has(actor)||physics.trace(shot.x,shot.y,actor.x,actor.y-actor.size*.65)) continue;
           shot.touched.add(actor);
           bladeHit(actor, shot.split ? 2 : 3.5, shot.mods, previousX, shot.bounces > 0);
         }
-        if (floor || roof!==null || side || hitsBody) {
+        if(collided){
           if (shot.mods.includes('ricochet')) {
-            if (floor) { shot.y = floor.y - 1; shot.vy = -Math.max(76, Math.abs(shot.vy) * .83); }
-            if (roof!==null) { shot.y=roof+1;shot.vy=Math.max(68,Math.abs(shot.vy)*.8); }
-            if (side || hitsBody) { shot.x = previousX; shot.vx *= -1; }
+            if(stop?.vertical)shot.vy=-Math.sign(shot.vy)*Math.max(76,Math.abs(shot.vy)*.83);
+            else {shot.x=stop?.x??previousX;shot.vx*=-1;}
             shot.bounces++;
             sound.play('ricochet',shot.x,player.x,.4);
             shot.touched.clear();
@@ -1751,7 +1840,7 @@
       zone.life -= dt;
       if (zone.life < 0) { field.splice(i, 1); continue; }
       for (const actor of fight.closeTo(zone.x, zone.y, zone.radius || 21)) {
-        if (zone.touched.has(actor)) continue;
+        if (zone.touched.has(actor)||physics.trace(zone.x,zone.y,actor.x,actor.y-actor.size*.65)) continue;
         zone.touched.add(actor);
         const mods=zone.mods||[zone.effect];
         const harmful=mods.some(e=>!['water','heal'].includes(e));
@@ -1785,7 +1874,7 @@
       const previous = {x:player.x,y:player.y};
       updatePlayer(dt);
       objects.update(dt,player,false,hurt,physics,undefined,fight.actors);
-      sound.footsteps(elapsed,player,physics.contact(player.x,player.y-5).some(c=>c.type==='water'));
+      sound.footsteps(elapsed,player,physics.contact(player.x,player.y-5).some(c=>MaterialWorld.fluid(c.type)));
       updateEffects(dt);
       fight.tick(player, dt, elapsed);
       Adventure.collidePlayer(area,fight.actors,player,previous,()=>hurt('impact',true),x=>{
@@ -1848,11 +1937,11 @@
         }
       }
       if (!player.hp || player.y > 365) {
-        mission?.fail?.();
+        const loss=mission?.fail?.();
         potionGlow={};
         Object.assign(player, { hp: 5, hurt: 1.2, guard: 0, slow: 0, light: 0, haste: 0, leap: 0, fury: 0, shove:0 });
         enterArea(area.index);
-        tell('Алхимик очнулся у входа. Книги и сумка при нём.');
+        tell(loss||'Алхимик очнулся у входа. Книги и сумка при нём.');
       }
   }
   function tick(now) {
@@ -1902,7 +1991,7 @@
     ctx.save();
     ctx.scale(view.scale,view.scale);ctx.translate(0,-view.y);
     draw({ player, camera: sceneCamera, viewportWidth:view.w, elapsed, brewing: brewing ? { ...liveBrew, pour: kettlePour, reaction: Math.max(0, brewFlashUntil - elapsed) } : null, particles, field, projectiles, barrier: blocked(), actors: fight.actors, missiles: fight.missiles,
-      exitOpen: levelDone(), trapPoses:objects.poses(false), moving:objects.props(), plates:objects.plates, tether:objects.line(), missionNpc:mission?.npcAt?.(),
+      exitOpen: levelDone(), trapPoses:objects.poses(false), moving:objects.props(), plates:objects.plates, tether:objects.line(), anchor:brewing?null:objects.anchor(player), missionNpc:mission?.npcAt?.(),
       missionItems:mission?.features?.(view.x,view.x+view.w) ?? area.sites, missionBridges:mission?.bridges, missionEffects:mission?.effects });
     const dark=area.darkness?.some(zone=>zone.x<view.x+view.w && zone.x+zone.w>view.x);
     const enabled=preferences.gpu&&view.scale===1&&!dark;
@@ -1921,7 +2010,7 @@
   window.addEventListener('pagehide',()=>save());
   document.addEventListener?.('visibilitychange',()=>{
     last=performance.now();
-    if(document.hidden){keys.clear();save();}
+    if(document.hidden){keys.clear();player.aim=null;player.directionKey=null;save();}
   });
   enterArea(Number.isInteger(state.level) && state.level >= 0 && state.level < Campaign.size ? state.level : 0);
   requestAnimationFrame(tick);
